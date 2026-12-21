@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "VEXUSN",
+  "short_name": "VEXUSN",
+  "description": "Your agency client workspace for proposals, conversations, and handoffs.",
+  "start_url": "/login",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#090a0d",
+  "theme_color": "#090a0d",
+  "icons": [
+    {
+      "sizes": "any",
+      "src": "/pwa-icon.svg",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+
