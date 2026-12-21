@@ -1,3 +1,4 @@
+if(new URLSearchParams(location.search).has('embedded')){document.body.classList.add('embedded');const reportStudioHeight=()=>parent.postMessage({type:'vexusn-studio-height',height:document.documentElement.scrollHeight},location.origin);new ResizeObserver(reportStudioHeight).observe(document.documentElement);window.addEventListener('load',reportStudioHeight);}
 const statusNode=document.getElementById('studio-status');
 const platformNames={meta:'Facebook / Instagram',google:'Google Ads',tiktok:'TikTok Ads',linkedin:'LinkedIn Ads'};
 const platformUrls={meta:'https://adsmanager.facebook.com/',google:'https://ads.google.com/',tiktok:'https://ads.tiktok.com/',linkedin:'https://www.linkedin.com/campaignmanager/'};
