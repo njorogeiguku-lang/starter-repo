@@ -7,8 +7,9 @@ const key = 'flowforge-ai-state-v1', cloudUiKey = 'flowforge-ai-cloud-ui-v1';
 const steps = ['Intake captured', 'Proposal reviewed', 'Project brief shared', 'Kickoff ready'];
 let legacyState = loadState(), state = { ...legacyState, docs: [], workflows: [] }, editingId = null, toastTimer;
 let aiAvailable = false, cloudEnabled = false, saveQueue = Promise.resolve(true), signedInUser = null;
-const assistantHistoryKey = 'vexusn-assistant-history-v1';
-let assistantMessages = (() => { try { const items = JSON.parse(localStorage.getItem(assistantHistoryKey) || '[]'); return Array.isArray(items) ? items.filter(item => ['user', 'assistant'].includes(item.role) && typeof item.content === 'string').slice(-80) : []; } catch { return []; } })();
+let assistantHistoryKey = 'vexusn-assistant-history-local';
+let assistantMessages = [];
+function loadAssistantHistory(key) { try { const items = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(items) ? items.filter(item => ['user', 'assistant'].includes(item.role) && typeof item.content === 'string').slice(-80) : []; } catch { return []; } }
 let assistantBusy = false;
 state.workflows = (state.workflows || []).map(w => ({
   ...w, id: w.id || crypto.randomUUID(), client: w.client || 'Existing client',
@@ -213,7 +214,7 @@ async function initializeApp(){
     const billingResponse=await fetch('/api/billing/status',{credentials:'same-origin'});
     const billing=await billingResponse.json().catch(()=>({}));
     if(billing.required&&!billing.entitled){location.replace('/billing');return;}
-    signedInUser=session.user;
+    signedInUser=session.user;assistantHistoryKey=`vexusn-assistant-history-${session.user.id}`;assistantMessages=loadAssistantHistory(assistantHistoryKey);
     const workspaceName=session.user.workspaceName||`${session.user.email?.split('@')[0]||'My'} workspace`;
     document.getElementById('workspace-name').textContent=workspaceName;
     document.getElementById('account-label').textContent=session.user.email||'Private workspace';
@@ -224,6 +225,7 @@ async function initializeApp(){
     if(!dataResponse.ok)throw new Error('Could not load your private workspace. Check the database setup and refresh.');
     const data=await dataResponse.json();state={docs:data.documents||[],workflows:data.workflows||[],theme:['dark','light'].includes(cloudTheme)?cloudTheme:'dark'};
   }else{
+    assistantMessages=loadAssistantHistory(assistantHistoryKey);
     document.getElementById('account-label').textContent='Local demo';
     document.getElementById('account-role').textContent='Local demo';
   }
