@@ -236,6 +236,7 @@ function offerLocalImport(localState){
   document.getElementById('import-local-drafts').onclick=async()=>{state.docs=[...localState.docs];state.workflows=[...localState.workflows];const ok=await saveState();if(ok){renderDocuments();renderWorkflows();closeModal();notify('Drafts imported to your private workspace.');}else notify('Import did not finish. Please retry.');};
 }
 async function initializeApp(){
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}), { once: true });
   const shell=document.querySelector('.app-shell');
   const response=await fetch('/api/session',{credentials:'same-origin'});
   if(!response.ok)throw new Error('Could not check your sign-in. Refresh the page to try again.');
@@ -268,3 +269,4 @@ async function initializeApp(){
   if(cloudEnabled)offerLocalImport(legacyState);
 }
 initializeApp().catch(error=>{document.querySelector('.app-shell').classList.add('ready');notify(error.message||'Could not start FlowForge.');});
+
