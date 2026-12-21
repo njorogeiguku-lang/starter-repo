@@ -86,3 +86,7 @@ The token is stored as a SHA-256 hash, never in plaintext in the database. Clien
 Signed-in users can create random Jitsi Meet links for video or voice calls, add YouTube or Vimeo service videos, and save advertising copy drafts in their workspace. Public client proposal links can include a Jitsi room. Client conversation screens refresh messages every 12 seconds. Advertising campaigns are not published by VEXUSN; posting and ad spend happen in the selected platform account.
 
 The `gpt-6-luna` default is used to limit token cost. Current standard rates are $0.10 per million input tokens and $0.50 per million output tokens. Actual usage depends on conversation size; set a project spend limit before enabling a live key.
+## Install on a phone
+
+VEXUSN is available as an installable web app. Open `https://vexusn.onrender.com` on your phone and sign in. On Android, use the browser menu and choose **Install app** or **Add to Home screen**. On iPhone, open the site in Safari, tap **Share**, then choose **Add to Home Screen**. The private workspace still needs an internet connection; the offline screen never stores workspace data.
+
