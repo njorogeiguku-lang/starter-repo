@@ -20,12 +20,12 @@ const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
 const PAYSTACK_PLAN_CODES = { solo: process.env.PAYSTACK_PLAN_CODE_SOLO || '', studio: process.env.PAYSTACK_PLAN_CODE_STUDIO || '', agency: process.env.PAYSTACK_PLAN_CODE_AGENCY || '' };
 const BILLING_CONFIGURED = Boolean(SUPABASE_SERVICE_ROLE_KEY && PAYSTACK_SECRET_KEY && BILLING_SECRET && Object.values(PAYSTACK_PLAN_CODES).every(Boolean));
 const API_KEY = process.env.OPENAI_API_KEY || '';
-const MODEL = process.env.OPENAI_MODEL || 'gpt-6-astra';
+const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const BILLING_KEY = BILLING_SECRET ? createHash('sha256').update(BILLING_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'client.html', 'client.js', 'client.css']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'client.html', 'client.js', 'client.css', 'studio.html', 'studio.js', 'studio.css']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
@@ -49,7 +49,7 @@ function responseHeaders(res, type = 'application/json; charset=utf-8') {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 }
 function json(res, status, value) { responseHeaders(res); res.writeHead(status); res.end(JSON.stringify(value)); }
@@ -245,7 +245,7 @@ async function workspaceFor(session) {
 function portalTokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
 async function findPortalShare(token) {
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(token || '') || !SUPABASE_SERVICE_ROLE_KEY) return null;
-  const result = await supabaseAdminRest(`client_shares?select=id,workspace_id,document_id,client_name,client_email,client_phone,active,expires_at&token_hash=eq.${portalTokenHash(token)}&limit=1`);
+  const result = await supabaseAdminRest(`client_shares?select=id,workspace_id,document_id,client_name,client_email,client_phone,meeting_url,active,expires_at&token_hash=eq.${portalTokenHash(token)}&limit=1`);
   const share = result.ok && result.data?.[0];
   return share?.active && Date.parse(share.expires_at) > Date.now() ? share : null;
 }
@@ -432,13 +432,14 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && path === '/api/billing/webhook') return await handleBillingWebhook(req, res);
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
+    if (req.method === 'GET' && path === '/studio') return sendFile(res, 'studio.html');
     if (req.method === 'GET' && ['/billing.css', '/billing.js'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && ['/login', '/login.html', '/auth/callback', '/auth/reset'].includes(path)) {
       if (AUTH_CONFIGURED && path === '/login') { const session = await authenticated(req, res); if (session) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/' }); return res.end(); } }
       return sendFile(res, 'login.html');
     }
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
+    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), clientSharingConfigured: Boolean(SUPABASE_SERVICE_ROLE_KEY), billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
@@ -601,7 +602,7 @@ const server = createServer(async (req, res) => {
         ]);
         const doc = docResult.data?.[0];
         if (!doc || doc.template !== 'proposal' || !messageResult.ok) return json(res, 404, { error: 'This proposal is no longer available.' });
-        return json(res, 200, { client: { name: share.client_name, email: share.client_email, phone: share.client_phone }, document: doc, messages: messageResult.data || [], expiresAt: share.expires_at });
+        return json(res, 200, { client: { name: share.client_name, email: share.client_email, phone: share.client_phone, meetingUrl: share.meeting_url }, document: doc, messages: messageResult.data || [], expiresAt: share.expires_at });
       }
       try {
         const body = await readJson(req), message = clientMessageInput(body);
@@ -614,6 +615,7 @@ const server = createServer(async (req, res) => {
     const currentSession = AUTH_CONFIGURED ? await authenticated(req, res) : null;
     if (AUTH_CONFIGURED && !currentSession) {
       if (req.method === 'GET' && ['/', '/index.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/login' }); return res.end(); }
+      if (req.method === 'GET' && (path === '/studio' || path === '/studio.html')) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/login' }); return res.end(); }
       if (req.method === 'GET' && path.startsWith('/api/')) return json(res, 401, { error: 'Sign in to continue.' });
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 401, { error: 'Sign in to continue.' });
     }
@@ -668,10 +670,11 @@ const server = createServer(async (req, res) => {
         const docResult = await supabaseRest(`documents?select=id,template&id=eq.${encodeURIComponent(body.documentId)}&template=eq.proposal&limit=1`, currentSession);
         if (!docResult.ok || !docResult.data?.[0]) return json(res, 404, { error: 'That saved proposal is not available in your workspace.' });
         const token = randomBytes(32).toString('base64url'), id = randomUUID();
-        const saved = await supabaseAdminRest('client_shares', { method: 'POST', prefer: 'return=minimal', body: { id, workspace_id: workspaceId, document_id: body.documentId, token_hash: portalTokenHash(token), client_name: name, client_email: email, client_phone: phone, expires_at: addCalendarDays(new Date().toISOString(), 30) } });
+        const meetingUrl = body.includeMeeting === true ? `https://meet.jit.si/vexusn-${randomBytes(18).toString('hex')}` : null;
+        const saved = await supabaseAdminRest('client_shares', { method: 'POST', prefer: 'return=minimal', body: { id, workspace_id: workspaceId, document_id: body.documentId, token_hash: portalTokenHash(token), client_name: name, client_email: email, client_phone: phone, meeting_url: meetingUrl, expires_at: addCalendarDays(new Date().toISOString(), 30) } });
         if (!saved.ok) return json(res, 502, { error: 'Could not create a private proposal link. Check that the latest database migration has been applied.' });
         await writeAudit(currentSession, workspaceId, 'client_share.created', { share_id: id, document_id: body.documentId });
-        return json(res, 201, { shareId: id, url: siteUrl(req, `/client.html?token=${encodeURIComponent(token)}`), expiresInDays: 30 });
+        return json(res, 201, { shareId: id, url: siteUrl(req, `/client.html?token=${encodeURIComponent(token)}`), meetingUrl, expiresInDays: 30 });
       } catch (error) { return json(res, error.status || 502, { error: error.status ? error.message : 'Could not create the client link.' }); }
     }
     const ownerShareMatch = path.match(/^\/api\/client-shares\/([0-9a-f-]{36})(?:\/messages)?$/i);
@@ -696,10 +699,58 @@ const server = createServer(async (req, res) => {
         return result.ok ? json(res, 201, { sent: true }) : json(res, 502, { error: 'Could not send your reply.' });
       } catch (error) { return json(res, error.status || 400, { error: error.status ? error.message : 'Could not send your reply.' }); }
     }
+    if (path.startsWith('/api/studio/')) {
+      if (!currentSession) return json(res, 401, { error: 'Sign in to use Client Studio.' });
+      const workspaceId = await workspaceFor(currentSession);
+      if (path === '/api/studio/call-room' && req.method === 'POST') {
+        const room = `vexusn-${randomBytes(18).toString('hex')}`;
+        return json(res, 201, { url: `https://meet.jit.si/${room}` });
+      }
+      if (path === '/api/studio/videos' && req.method === 'GET') {
+        const result = await supabaseRest(`studio_videos?select=id,title,description,video_url,created_at&workspace_id=eq.${encodeURIComponent(workspaceId)}&order=created_at.desc&limit=100`, currentSession);
+        return result.ok ? json(res, 200, { videos: result.data || [] }) : json(res, 502, { error: 'Could not load service videos. Apply the latest database migration and retry.' });
+      }
+      if (path === '/api/studio/videos' && req.method === 'POST') {
+        try {
+          const body = await readJson(req), title = typeof body.title === 'string' ? body.title.trim() : '', description = typeof body.description === 'string' ? body.description.trim() : '', videoUrl = typeof body.url === 'string' ? body.url.trim() : '';
+          let parsed;
+          try { parsed = new URL(videoUrl); } catch { return json(res, 400, { error: 'Enter a valid YouTube or Vimeo link.' }); }
+          const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+          if (!['youtube.com', 'youtu.be', 'vimeo.com'].includes(host) || parsed.protocol !== 'https:' || !title || title.length > 100 || !description || description.length > 220) return json(res, 400, { error: 'Use a valid HTTPS YouTube or Vimeo link, a title up to 100 characters, and a description up to 220 characters.' });
+          const safeUrl = parsed.toString();
+          const result = await supabaseRest('studio_videos', currentSession, { method: 'POST', prefer: 'return=representation', body: { workspace_id: workspaceId, created_by: currentSession.user.id, title, description, video_url: safeUrl } });
+          return result.ok ? json(res, 201, { video: result.data?.[0] }) : json(res, 502, { error: 'Could not save this video. Apply the latest database migration and retry.' });
+        } catch (error) { return json(res, error.status || 400, { error: error.status ? error.message : 'Could not save this video.' }); }
+      }
+      const videoMatch = path.match(/^\/api\/studio\/videos\/([0-9a-f-]{36})$/i);
+      if (videoMatch && req.method === 'DELETE') {
+        const result = await supabaseRest(`studio_videos?id=eq.${encodeURIComponent(videoMatch[1])}&workspace_id=eq.${encodeURIComponent(workspaceId)}`, currentSession, { method: 'DELETE', prefer: 'return=minimal' });
+        return result.ok ? json(res, 200, { deleted: true }) : json(res, 502, { error: 'Could not remove this video.' });
+      }
+      if (path === '/api/studio/ads' && req.method === 'GET') {
+        const result = await supabaseRest(`ad_drafts?select=id,platform,service,audience,daily_budget,headline,body,created_at&workspace_id=eq.${encodeURIComponent(workspaceId)}&order=created_at.desc&limit=100`, currentSession);
+        return result.ok ? json(res, 200, { drafts: result.data || [] }) : json(res, 502, { error: 'Could not load ad drafts. Apply the latest database migration and retry.' });
+      }
+      if (path === '/api/studio/ads' && req.method === 'POST') {
+        try {
+          const body = await readJson(req), platform = body.platform, service = typeof body.service === 'string' ? body.service.trim() : '', audience = typeof body.audience === 'string' ? body.audience.trim() : '', budget = typeof body.budget === 'string' ? body.budget.trim() : '';
+          if (!['meta', 'google', 'tiktok', 'linkedin'].includes(platform) || !service || service.length > 120 || !audience || audience.length > 160 || budget.length > 40) return json(res, 400, { error: 'Complete the platform, service, audience, and optional budget fields.' });
+          const headline = service.length > 65 ? `${service.slice(0, 62)}…` : service;
+          const copy = `Looking for ${service.toLowerCase()}?\n\nWe help ${audience.toLowerCase()} get clear, thoughtful results. Tell us what you’re working on and we’ll help you plan the next step.\n\nGet in touch today.`;
+          const result = await supabaseRest('ad_drafts', currentSession, { method: 'POST', prefer: 'return=representation', body: { workspace_id: workspaceId, created_by: currentSession.user.id, platform, service, audience, daily_budget: budget, headline, body: copy } });
+          return result.ok ? json(res, 201, { draft: result.data?.[0] }) : json(res, 502, { error: 'Could not save this ad draft. Apply the latest database migration and retry.' });
+        } catch (error) { return json(res, error.status || 400, { error: error.status ? error.message : 'Could not save this ad draft.' }); }
+      }
+      const adMatch = path.match(/^\/api\/studio\/ads\/([0-9a-f-]{36})$/i);
+      if (adMatch && req.method === 'DELETE') {
+        const result = await supabaseRest(`ad_drafts?id=eq.${encodeURIComponent(adMatch[1])}&workspace_id=eq.${encodeURIComponent(workspaceId)}`, currentSession, { method: 'DELETE', prefer: 'return=minimal' });
+        return result.ok ? json(res, 200, { deleted: true }) : json(res, 502, { error: 'Could not remove this ad draft.' });
+      }
+    }
     if (req.method === 'POST' && path === '/api/chat') {
       if (!API_KEY) return json(res, 503, { error: 'The VEXUSN assistant is not configured yet. Add OPENAI_API_KEY to the server environment.' });
       if (AUTH_CONFIGURED && !currentSession) return json(res, 401, { error: 'Sign in to use the assistant.' });
-      if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
+      if (!limited(chatAttempts, req, 6, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
       try {
         const body = await readJson(req);
         if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 40) return json(res, 400, { error: 'Send between 1 and 40 conversation messages.' });

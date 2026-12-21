@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f7f6fb">
+  <title>Client Studio · VEXUSN</title><link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header class="top"><a href="/" class="brand"><span>✳</span> VEXUSN</a><a class="back" href="/">← Back to workspace</a></header>
+  <main class="studio">
+    <section class="intro"><div class="eyebrow">CLIENT STUDIO</div><h1>Make the next<br><em>move together.</em></h1><p>Show your service, meet clients by voice or video, and prepare ad drafts from one workspace.</p><div class="status" id="studio-status" role="status">Checking your workspace…</div></section>
+    <section class="studio-grid">
+      <article class="card call-card"><div class="card-icon">◉</div><div class="eyebrow">VOICE + VIDEO</div><h2>Meet your client</h2><p>Create a private room link and share it through your client conversation. Jitsi provides the call; video can be switched off for voice calls.</p><button class="button primary" id="create-room">Create call link</button><div class="room-result hidden" id="room-result"><label for="room-link">Share this meeting link</label><input id="room-link" readonly><div class="row"><button class="button secondary" id="copy-room">Copy link</button><a class="button primary" id="open-room" href="#" target="_blank" rel="noopener noreferrer">Join call ↗</a></div></div><p class="fine-print">Calls use the public Jitsi Meet service. Avoid sharing confidential or regulated information there.</p></article>
+      <article class="card video-card"><div class="card-icon">▷</div><div class="eyebrow">SERVICE SHOWCASE</div><h2>Videos clients can watch</h2><p>Add public YouTube or Vimeo videos to your service showcase. Your list is saved to your signed-in workspace.</p><form id="video-form" class="stack"><label>Video title<input name="title" maxlength="100" placeholder="Brand identity case study" required></label><label>Short description<input name="description" maxlength="220" placeholder="How we built a new brand system" required></label><label>YouTube or Vimeo link<input name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required></label><button class="button primary" type="submit">Add service video</button></form><div class="showcase-list" id="showcase-list"></div></article>
+      <article class="card ads-card"><div class="card-icon">↗</div><div class="eyebrow">AD CAMPAIGN DRAFT</div><h2>Prepare an ad</h2><p>Draft your message and save it before publishing through your chosen ad platform.</p><form id="ad-form" class="stack"><label>Platform<select name="platform"><option value="meta">Facebook / Instagram</option><option value="google">Google Ads</option><option value="tiktok">TikTok Ads</option><option value="linkedin">LinkedIn Ads</option></select></label><label>Service to promote<input name="service" maxlength="120" placeholder="Brand strategy package" required></label><label>Who should see it?<input name="audience" maxlength="160" placeholder="Small businesses launching a new brand" required></label><label>Optional daily budget<input name="budget" maxlength="40" placeholder="Set this later in the ad platform"></label><button class="button primary" type="submit">Create ad draft</button></form><div class="campaign-list" id="campaign-list"></div><p class="fine-print">Drafts do not publish ads or spend money. Publishing requires your own ad account and budget.</p></article>
+    </section>
+    <footer>VEXUSN Client Studio · Use only client information approved for this service.</footer>
+  </main><script src="studio.js"></script>
+</body>
+</html>
