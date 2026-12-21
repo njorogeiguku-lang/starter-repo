@@ -3,7 +3,7 @@ const templates = [
   { id: 'brief', name: 'Project brief', desc: 'Align your team around the client’s goals.', icon: '▤', cls: 'ic-blue', type: 'Project setup' },
   { id: 'kickoff', name: 'Kickoff checklist', desc: 'Make the handoff to delivery feel effortless.', icon: '✓', cls: 'ic-green', type: 'Client onboarding' }
 ];
-const key = 'vexusn-ai-state-v1';
+const key = 'vexusn-ai-state-v1', legacyKey = 'flowforge-ai-state-v1';
 const steps = ['Intake captured', 'Proposal reviewed', 'Project brief shared', 'Kickoff ready'];
 let state = loadState(), editingId = null, toastTimer;
 let aiAvailable = false;
@@ -14,7 +14,7 @@ state.workflows = (state.workflows || []).map(w => ({
 }));
 
 function loadState() {
-  try { return { docs: [], workflows: [], theme: 'dark', ...JSON.parse(localStorage.getItem(key) || '{}') }; }
+  try { return { docs: [], workflows: [], theme: 'dark', ...JSON.parse(localStorage.getItem(key) || localStorage.getItem(legacyKey) || '{}') }; }
   catch { return { docs: [], workflows: [], theme: 'dark' }; }
 }
 function saveState() { try { localStorage.setItem(key, JSON.stringify(state)); } catch { toast('Browser storage is unavailable. Download your documents to keep a copy.'); } }
@@ -35,6 +35,14 @@ function dateLabel(value) { return new Date(value).toLocaleDateString(undefined,
 function notify(message) { const el = document.getElementById('toast'); el.textContent = message; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400); }
 async function refreshAiStatus() {
   const label=document.getElementById('ai-label'), dot=document.getElementById('ai-status');
+  if (location.hostname.endsWith('github.io')) {
+    aiAvailable=false;
+    document.getElementById('invite-phone')?.classList.add('hidden');
+    document.getElementById('sign-out')?.classList.add('hidden');
+    label.textContent='FREE PUBLIC TEMPLATE DEMO · SAVES IN THIS BROWSER';
+    dot.style.background='#6bc39d';
+    return;
+  }
   try { const response=await fetch('/api/health'), health=await response.json(); aiAvailable=Boolean(response.ok&&health.aiAvailable); document.getElementById('sign-out').classList.toggle('hidden',!health.inviteOnly); label.textContent=aiAvailable?`OPENAI CONFIGURED · ${health.model}`:'TEMPLATE DEMO · NO AI KEY'; dot.style.background=aiAvailable?'#6bc39d':'#d8aa70'; }
   catch { aiAvailable=false; label.textContent='TEMPLATE DEMO · START SERVER FOR AI'; dot.style.background='#d8aa70'; }
 }
