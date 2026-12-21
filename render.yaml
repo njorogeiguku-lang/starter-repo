@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: flowforge-ai
+    name: vexusn
     runtime: node
     plan: starter
     rootDir: production
