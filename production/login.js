@@ -1,3 +1,4 @@
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}), { once: true });
 const form=document.getElementById('auth-form');
 const message=document.getElementById('auth-message');
 const workspaceField=document.getElementById('workspace-field');
@@ -74,3 +75,4 @@ async function handleAuthLink(){
 }
 setMode(new URLSearchParams(location.search).get('mode')==='reset'?'login':'login');
 handleAuthLink();
+
