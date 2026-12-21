@@ -18,3 +18,8 @@ The production app is not deployed yet. It needs your GitHub, Supabase, and Rend
 This is a production-oriented foundation, not a compliance certification or a fully verified commercial service. Paystack subscriptions and the 30-day card-backed trial are implemented but require an approved merchant account, production plans, private secret configuration, and end-to-end sandbox verification before live use. Team invitations, enterprise SSO, formal privacy/legal documents, and independent security review are still required before handling sensitive client records. Each account gets its own workspace; team sharing is not implemented yet. OpenAI drafting uses `store: false`, which is not a zero-retention guarantee.
 
 See [PRODUCT_PLAN.md](PRODUCT_PLAN.md) for the product and revenue plan.
+
+
+## Free public VEXUSN demo
+
+A static GitHub Pages deployment is prepared by `.github/workflows/pages-demo.yml`. After this branch is merged to `main` and GitHub Pages is enabled with **GitHub Actions** as the source, the workflow publishes the root VEXUSN demo at `https://njorogeiguku-lang.github.io/starter-repo/`. Visitors can use the local template workflow and give feedback through GitHub Issues. Browser drafts stay in that visitor's local storage. This demo has no sign-in, cloud sync, hosted AI generation, or payments; those require the production backend and configured provider accounts.
