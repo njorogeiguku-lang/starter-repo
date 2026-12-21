@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { createHash, createHmac, createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, createCipheriv, createDecipheriv, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,10 +25,11 @@ const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' :
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const BILLING_KEY = BILLING_SECRET ? createHash('sha256').update(BILLING_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'client.html', 'client.js', 'client.css']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
+const portalAttempts = new Map();
 
 if (IS_PUBLIC && !AUTH_CONFIGURED) throw new Error('Refusing public startup: configure Supabase Auth and VEXUSN_SESSION_SECRET first.');
 if (AUTH_CONFIGURED && SESSION_SECRET.length < 32) throw new Error('VEXUSN_SESSION_SECRET must contain at least 32 characters.');
@@ -240,6 +241,18 @@ async function workspaceFor(session) {
   const result = await supabaseRest(`workspace_members?select=workspace_id&user_id=eq.${encodeURIComponent(session.user.id)}&limit=1`, session);
   if (!result.ok || !Array.isArray(result.data) || !result.data[0]?.workspace_id) throw new Error('Workspace access is not ready. Please try again or contact support.');
   return result.data[0].workspace_id;
+}
+function portalTokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
+async function findPortalShare(token) {
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(token || '') || !SUPABASE_SERVICE_ROLE_KEY) return null;
+  const result = await supabaseAdminRest(`client_shares?select=id,workspace_id,document_id,client_name,client_email,client_phone,active,expires_at&token_hash=eq.${portalTokenHash(token)}&limit=1`);
+  const share = result.ok && result.data?.[0];
+  return share?.active && Date.parse(share.expires_at) > Date.now() ? share : null;
+}
+function clientMessageInput(body) {
+  const message = typeof body?.message === 'string' ? body.message.trim() : '';
+  if (!message || message.length > 4000) throw Object.assign(new Error('Write a message between 1 and 4,000 characters.'), { status: 400 });
+  return message;
 }
 function toIso(value) {
   const number = Number(value);
@@ -575,6 +588,29 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { cancelled: true });
     }
 
+    const portalMatch = path.match(/^\/api\/portal\/([A-Za-z0-9_-]{40,60})$/);
+    if (portalMatch && ['GET', 'POST'].includes(req.method)) {
+      if (!AUTH_CONFIGURED || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Client sharing is not configured on this server.' });
+      if (!limited(portalAttempts, req, req.method === 'POST' ? 20 : 90, 60_000)) return json(res, 429, { error: 'Too many client portal requests. Try again shortly.' });
+      const share = await findPortalShare(portalMatch[1]);
+      if (!share) return json(res, 404, { error: 'This private client link has expired or was turned off.' });
+      if (req.method === 'GET') {
+        const [docResult, messageResult] = await Promise.all([
+          supabaseAdminRest(`documents?select=title,client,project,content,template&id=eq.${encodeURIComponent(share.document_id)}&workspace_id=eq.${encodeURIComponent(share.workspace_id)}&limit=1`),
+          supabaseAdminRest(`client_messages?select=id,sender,sender_name,body,created_at&share_id=eq.${encodeURIComponent(share.id)}&order=created_at.asc&limit=100`)
+        ]);
+        const doc = docResult.data?.[0];
+        if (!doc || doc.template !== 'proposal' || !messageResult.ok) return json(res, 404, { error: 'This proposal is no longer available.' });
+        return json(res, 200, { client: { name: share.client_name, email: share.client_email, phone: share.client_phone }, document: doc, messages: messageResult.data || [], expiresAt: share.expires_at });
+      }
+      try {
+        const body = await readJson(req), message = clientMessageInput(body);
+        const saved = await supabaseAdminRest('client_messages', { method: 'POST', prefer: 'return=minimal', body: { share_id: share.id, workspace_id: share.workspace_id, sender: 'client', sender_name: share.client_name, body: message } });
+        if (!saved.ok) return json(res, 502, { error: 'Could not send your message. Please try again.' });
+        return json(res, 201, { sent: true });
+      } catch (error) { return json(res, error.status || 400, { error: error.status ? error.message : 'Could not send your message.' }); }
+    }
+
     const currentSession = AUTH_CONFIGURED ? await authenticated(req, res) : null;
     if (AUTH_CONFIGURED && !currentSession) {
       if (req.method === 'GET' && ['/', '/index.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/login' }); return res.end(); }
@@ -612,6 +648,53 @@ const server = createServer(async (req, res) => {
         await writeAudit(currentSession, workspaceId, 'workspace.state_saved', { document_count: data.documents.length, workflow_count: data.workflows.length });
         return json(res, 200, { saved: true });
       } catch (error) { console.warn('Workspace data save failed', error.name || 'Error'); return json(res, error.status || 502, { error: error.status ? error.message : 'Could not save your cloud workspace. Please retry.' }); }
+    }
+    if (path === '/api/client-shares' && req.method === 'GET') {
+      if (!currentSession || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Client sharing is not configured on this server.' });
+      const workspaceId = await workspaceFor(currentSession);
+      const result = await supabaseAdminRest(`client_shares?select=id,document_id,client_name,client_email,client_phone,active,expires_at,created_at&workspace_id=eq.${encodeURIComponent(workspaceId)}&order=created_at.desc&limit=100`);
+      if (!result.ok) return json(res, 502, { error: 'Could not load client conversations.' });
+      return json(res, 200, { shares: result.data || [] });
+    }
+    if (path === '/api/client-shares' && req.method === 'POST') {
+      if (!currentSession || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Client sharing is not configured on this server.' });
+      try {
+        const body = await readJson(req), workspaceId = await workspaceFor(currentSession);
+        if (!validId(body.documentId)) return json(res, 400, { error: 'Choose a saved proposal to share.' });
+        const name = typeof body.clientName === 'string' ? body.clientName.trim() : '';
+        const email = typeof body.clientEmail === 'string' ? body.clientEmail.trim().toLowerCase() : '';
+        const phone = typeof body.clientPhone === 'string' ? body.clientPhone.trim() : '';
+        if (!name || name.length > 200 || email.length > 320 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || phone.length > 40) return json(res, 400, { error: 'Enter a client name and valid optional contact details.' });
+        const docResult = await supabaseRest(`documents?select=id,template&id=eq.${encodeURIComponent(body.documentId)}&template=eq.proposal&limit=1`, currentSession);
+        if (!docResult.ok || !docResult.data?.[0]) return json(res, 404, { error: 'That saved proposal is not available in your workspace.' });
+        const token = randomBytes(32).toString('base64url'), id = randomUUID();
+        const saved = await supabaseAdminRest('client_shares', { method: 'POST', prefer: 'return=minimal', body: { id, workspace_id: workspaceId, document_id: body.documentId, token_hash: portalTokenHash(token), client_name: name, client_email: email, client_phone: phone, expires_at: addCalendarDays(new Date().toISOString(), 30) } });
+        if (!saved.ok) return json(res, 502, { error: 'Could not create a private proposal link. Check that the latest database migration has been applied.' });
+        await writeAudit(currentSession, workspaceId, 'client_share.created', { share_id: id, document_id: body.documentId });
+        return json(res, 201, { shareId: id, url: siteUrl(req, `/client.html?token=${encodeURIComponent(token)}`), expiresInDays: 30 });
+      } catch (error) { return json(res, error.status || 502, { error: error.status ? error.message : 'Could not create the client link.' }); }
+    }
+    const ownerShareMatch = path.match(/^\/api\/client-shares\/([0-9a-f-]{36})(?:\/messages)?$/i);
+    if (ownerShareMatch && !path.endsWith('/messages') && req.method === 'DELETE') {
+      if (!currentSession || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Client sharing is not configured on this server.' });
+      const workspaceId = await workspaceFor(currentSession);
+      const result = await supabaseAdminRest(`client_shares?id=eq.${encodeURIComponent(ownerShareMatch[1])}&workspace_id=eq.${encodeURIComponent(workspaceId)}`, { method: 'PATCH', body: { active: false }, prefer: 'return=minimal' });
+      if (!result.ok) return json(res, 502, { error: 'Could not turn off this client link.' });
+      await writeAudit(currentSession, workspaceId, 'client_share.revoked', { share_id: ownerShareMatch[1] });
+      return json(res, 200, { revoked: true });
+    }
+    if (ownerShareMatch && path.endsWith('/messages') && ['GET', 'POST'].includes(req.method)) {
+      if (!currentSession || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Client sharing is not configured on this server.' });
+      const workspaceId = await workspaceFor(currentSession), shareResult = await supabaseAdminRest(`client_shares?select=id,workspace_id,client_name,active,expires_at&id=eq.${encodeURIComponent(ownerShareMatch[1])}&workspace_id=eq.${encodeURIComponent(workspaceId)}&limit=1`), share = shareResult.data?.[0];
+      if (!share || !share.active || Date.parse(share.expires_at) <= Date.now()) return json(res, 404, { error: 'This client link has expired or was turned off.' });
+      if (req.method === 'GET') {
+        const result = await supabaseAdminRest(`client_messages?select=id,sender,sender_name,body,created_at&share_id=eq.${encodeURIComponent(share.id)}&order=created_at.asc&limit=100`);
+        return result.ok ? json(res, 200, { messages: result.data || [] }) : json(res, 502, { error: 'Could not load this conversation.' });
+      }
+      try {
+        const message = clientMessageInput(await readJson(req)), result = await supabaseAdminRest('client_messages', { method: 'POST', prefer: 'return=minimal', body: { share_id: share.id, workspace_id: workspaceId, sender: 'agency', sender_name: currentSession.user.email || 'Agency', body: message } });
+        return result.ok ? json(res, 201, { sent: true }) : json(res, 502, { error: 'Could not send your reply.' });
+      } catch (error) { return json(res, error.status || 400, { error: error.status ? error.message : 'Could not send your reply.' }); }
     }
     if (req.method === 'POST' && path === '/api/chat') {
       if (!API_KEY) return json(res, 503, { error: 'The VEXUSN assistant is not configured yet. Add OPENAI_API_KEY to the server environment.' });
