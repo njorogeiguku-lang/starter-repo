@@ -28,7 +28,7 @@ In Render, create a Blueprint from the repository. Enter these environment value
 - `PAYSTACK_SECRET_KEY`: Paystack live secret key, entered only into Render's secret settings.
 - `PAYSTACK_PLAN_CODE_SOLO`, `PAYSTACK_PLAN_CODE_STUDIO`, `PAYSTACK_PLAN_CODE_AGENCY`: monthly plan codes for the three tiers.
 - `BILLING_REQUIRED`: enabled in the Blueprint; users must complete checkout before using the hosted workspace.
-- `FLOWFORGE_SESSION_SECRET`: Render generates this value from the Blueprint.
+- `VEXUSN_SESSION_SECRET`: Render generates this value from the Blueprint.
 - `NODE_ENV`, `HOST`, and `OPENAI_MODEL` are provided by `render.yaml`.
 
 Render exposes `RENDER_EXTERNAL_URL` for verification and email links. After the service URL exists, add it to Supabase's allowed auth redirect URLs and site URL, then redeploy. Do not publish until the health check passes and all authentication flows work.
@@ -52,7 +52,7 @@ $env:PORT = '4174'
 node server.mjs
 ```
 
-Open <http://127.0.0.1:4174>. To exercise accounts and cloud persistence locally, set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and a random `FLOWFORGE_SESSION_SECRET` in the process environment. Do not put real secrets in this repository. A public bind fails closed unless all three are configured.
+Open <http://127.0.0.1:4174>. To exercise accounts and cloud persistence locally, set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and a random `VEXUSN_SESSION_SECRET` in the process environment. Do not put real secrets in this repository. A public bind fails closed unless all three are configured.
 
 ## What this production foundation does not provide yet
 
@@ -63,6 +63,6 @@ Open <http://127.0.0.1:4174>. To exercise accounts and cloud persistence locally
 - Conflict-resolution UI for simultaneous team edits.
 - Trial reminder emails and support automation for refund or subscription setup exceptions.
 
-Each account receives an isolated workspace. Documents are stored in Supabase. Supabase documents AES-256 encryption at rest and TLS-protected connections; its APIs currently accept TLS 1.2 and TLS 1.3, so this setup must not be described as TLS-1.3-only. The session cookie is encrypted with AES-256-GCM using `FLOWFORGE_SESSION_SECRET` and marked HttpOnly, Secure in production, and SameSite=Strict. The app writes audit entries when workspace data is saved; that is not a full compliance audit trail.
+Each account receives an isolated workspace. Documents are stored in Supabase. Supabase documents AES-256 encryption at rest and TLS-protected connections; its APIs currently accept TLS 1.2 and TLS 1.3, so this setup must not be described as TLS-1.3-only. The session cookie is encrypted with AES-256-GCM using `VEXUSN_SESSION_SECRET` and marked HttpOnly, Secure in production, and SameSite=Strict. The app writes audit entries when workspace data is saved; that is not a full compliance audit trail.
 
 OpenAI requests set `store: false`, but this setting alone is not Zero Data Retention. OpenAI's standard abuse-monitoring retention may retain content for up to 30 days; Zero Data Retention requires the organization/project to be approved and configured for it. Do not process regulated or confidential client data until the provider agreements, retention controls, backups, access controls, privacy terms, and independent security review are confirmed. Supabase-managed encryption is provider-side encryption, not application-level encryption of document fields.
