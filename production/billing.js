@@ -83,12 +83,12 @@ function renderTrial(subscription) {
     : subscription.status === 'active' ? `Your ${subscription.tier} plan is active. Next billing date: ${dateLabel(subscription.currentPeriodEnd)}.`
     : subscription.status === 'past_due' ? 'Your last payment needs attention. Update your card through Paystack or contact support.'
     : `Subscription status: ${subscription.status}.`;
-  heading.textContent = 'Your FlowForge plan';
+  heading.textContent = 'Your VEXUSN plan';
   lede.textContent = state;
   plansEl.innerHTML = '';
   const canCancel = subscription.autoRenew !== false && ['trialing', 'active', 'past_due', 'non_renewing'].includes(subscription.status);
   statusEl.hidden = false;
-  statusEl.innerHTML = `<div class="trial-card"><strong>${escapeHtml(state)}</strong><p>Plan: ${escapeHtml(subscription.tier)}${subscription.paymentMethod === 'bank' ? ' · paid directly from bank · no auto-renewal' : subscription.amount && subscription.currency ? ` · ${escapeHtml(formatPrice(subscription.amount, subscription.currency))} per month after trial` : ''}</p>${canCancel ? '<button class="action" id="cancel-subscription">Cancel subscription</button>' : ''}<a class="footer" href="/">Open FlowForge</a></div>`;
+  statusEl.innerHTML = `<div class="trial-card"><strong>${escapeHtml(state)}</strong><p>Plan: ${escapeHtml(subscription.tier)}${subscription.paymentMethod === 'bank' ? ' · paid directly from bank · no auto-renewal' : subscription.amount && subscription.currency ? ` · ${escapeHtml(formatPrice(subscription.amount, subscription.currency))} per month after trial` : ''}</p>${canCancel ? '<button class="action" id="cancel-subscription">Cancel subscription</button>' : ''}<a class="footer" href="/">Open VEXUSN</a></div>`;
   document.getElementById('cancel-subscription')?.addEventListener('click', async event => {
     const button = event.currentTarget; button.disabled = true; button.textContent = 'Cancelling…';
     try { await postJson('/api/billing/cancel', {}); showMessage('Subscription cancelled. No future subscription charge will be made.', 'success'); await load(); }
@@ -100,7 +100,7 @@ async function load() {
   const sessionResponse = await fetch('/api/session', { credentials: 'same-origin' });
   const session = await sessionResponse.json().catch(() => ({}));
   if (session.authRequired && !session.authenticated) {
-    plansEl.innerHTML = '<div class="loading">Sign in to choose a FlowForge plan.</div>';
+    plansEl.innerHTML = '<div class="loading">Sign in to choose a VEXUSN plan.</div>';
     lede.textContent = 'Create an account or sign in before choosing your 30-day trial.';
     return;
   }
