@@ -8,7 +8,7 @@ This folder is the hosted version of VEXUSN. It adds individual email accounts, 
 
 Create a Supabase project in the region appropriate for your users and contractual requirements. This app is not validated for HIPAA, GDPR, or other regulated data.
 
-1. In **SQL Editor**, run both migrations in order: `supabase/migrations/202610300001_initial_production.sql`, then `supabase/migrations/202610300002_billing_trial.sql`.
+1. In **SQL Editor**, run all migrations in order: `202610300001_initial_production.sql`, `202610300002_billing_trial.sql`, `202610300003_bank_payments.sql`, then `202612210001_client_portal.sql` and `202612210002_client_studio.sql` from `supabase/migrations/`.
 2. In **Authentication → URL Configuration**, set the site URL to the Render service URL after the first deploy. Add `https://YOUR-SERVICE.onrender.com/auth/callback` and `https://YOUR-SERVICE.onrender.com/auth/reset` to allowed redirect URLs. For local development, add the matching `http://127.0.0.1:4174/...` URLs.
 3. Enable email confirmation and configure a production SMTP provider. In **Authentication → Email Templates**, set the confirmation link to send its one-time token hash back to this server: update the **Confirm signup** template link to `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email`. Update the **Reset password** template link to `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`. These routes verify the one-time code server-side and then set the encrypted HttpOnly session. The redirect target is supplied by VEXUSN for each flow (`/auth/callback` for confirmation and `/auth/reset` for recovery).
 4. Copy the project URL, the public/publishable (anon) key, and the service-role key. The service-role key must be entered only in Render's private environment settings; never use it in browser code or commit it.
@@ -33,7 +33,7 @@ In Render, create a Blueprint from the repository. Enter these environment value
 
 Render exposes `RENDER_EXTERNAL_URL` for verification and email links. After the service URL exists, add it to Supabase's allowed auth redirect URLs and site URL, then redeploy. Do not publish until the health check passes and all authentication flows work.
 
-The configured model is `gpt-6-astra` by default. It can be changed using Render's `OPENAI_MODEL` environment setting. The model name is not secret; the API key is.
+The configured model is `gpt-6-luna` by default. It can be changed using Render's `OPENAI_MODEL` environment setting. The model name is not secret; the API key is.
 
 ### 3. Trial billing behavior
 
@@ -70,6 +70,23 @@ OpenAI requests set `store: false`, but this setting alone is not Zero Data Rete
 
 ## VEXUSN AI assistant
 
-The production workspace includes a conversational assistant at **AI Assistant**. It sends bounded conversation history to the server-side OpenAI Responses API, requests `store: false`, applies an IP-based limit of 12 requests per minute, and never sends the API key to the browser. Chat history is stored in browser local storage, separated by signed-in account on a shared browser; it is not synchronized to Supabase. The route follows the app's existing sign-in and billing gate. The GitHub Pages demo is static and cannot call this endpoint.
+The production workspace includes a conversational assistant at **AI Assistant**. It sends bounded conversation history to the server-side OpenAI Responses API, requests `store: false`, applies an IP-based limit of 6 requests per minute, and never sends the API key to the browser. Chat history is stored in browser local storage, separated by signed-in account on a shared browser; it is not synchronized to Supabase. The route follows the app's existing sign-in and billing gate. The GitHub Pages demo is static and cannot call this endpoint.
 
 Set `OPENAI_API_KEY` and a supported `OPENAI_MODEL` in the production host to activate replies. If the key is missing, the assistant view reports that configuration is needed. Provider requests can incur charges and `store: false` is not a zero-retention guarantee. Do not paste confidential or regulated data until provider terms and organizational controls are verified.
+
+## Client proposal links and conversations
+
+After the `202612210001_client_portal.sql` migration is applied and `SUPABASE_SERVICE_ROLE_KEY` is configured on the server, open a saved proposal and choose **Share with client**. Add the client contact details, then send the one-time private URL. The link opens one read-only proposal with a two-way text conversation; it expires after 30 days and can be revoked from **Client inbox**. The raw link is shown only once. Anyone who has it can view and message in that conversation, so send it only to the intended client. Contact email and phone are stored with the share; VEXUSN does not email the link automatically. Client file uploads and team invitations are not included in this first client portal slice.
+
+The token is stored as a SHA-256 hash, never in plaintext in the database. Client share and message tables have RLS enabled and no direct `anon` or `authenticated` table grants; only the server service role accesses them. Public portal requests use a high-entropy bearer token and an in-memory IP request limit. This is suitable for a pilot with non-sensitive proposals after migration and deployment configuration, not a compliance or security certification.
+
+
+## Client Studio
+
+Signed-in users can create random Jitsi Meet links for video or voice calls, add YouTube or Vimeo service videos, and save advertising copy drafts in their workspace. Public client proposal links can include a Jitsi room. Client conversation screens refresh messages every 12 seconds. Advertising campaigns are not published by VEXUSN; posting and ad spend happen in the selected platform account.
+
+The `gpt-6-luna` default is used to limit token cost. Current standard rates are $0.10 per million input tokens and $0.50 per million output tokens. Actual usage depends on conversation size; set a project spend limit before enabling a live key.
+## Install on a phone
+
+VEXUSN is available as an installable web app. Open `https://vexusn.onrender.com` on your phone and sign in. On Android, use the browser menu and choose **Install app** or **Add to Home screen**. On iPhone, open the site in Safari, tap **Share**, then choose **Add to Home Screen**. The private workspace still needs an internet connection; the offline screen never stores workspace data.
+

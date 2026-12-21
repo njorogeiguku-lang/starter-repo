@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090a0d">
+  <title>Account &amp; privacy · VEXUSN</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/pwa-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/account.css">
+</head>
+<body>
+  <main class="account-shell">
+    <a class="brand" href="/">✳ VEXUSN</a>
+    <section class="account-card">
+      <p class="eyebrow">ACCOUNT SETTINGS</p>
+      <h1>Account &amp; privacy</h1>
+      <p id="account-status" role="status">Checking your sign-in…</p>
+      <hr>
+      <h2>Delete your account</h2>
+      <p>This permanently deletes your VEXUSN account and its workspace data, including documents, workflows, client links, messages, video links, and ad drafts. Active subscriptions must be cancelled first. The deletion cannot be undone.</p>
+      <form id="delete-form">
+        <label for="current-password">Current password</label>
+        <input id="current-password" type="password" autocomplete="current-password" minlength="12" maxlength="1024" required>
+        <label for="delete-confirmation">Type DELETE MY ACCOUNT</label>
+        <input id="delete-confirmation" autocomplete="off" maxlength="40" required>
+        <p id="delete-message" class="message" role="alert" aria-live="polite"></p>
+        <button id="delete-button" type="submit">Permanently delete my account</button>
+      </form>
+      <a class="back-link" href="/">Back to VEXUSN</a>
+    </section>
+  </main>
+  <script src="/account.js" defer></script>
+</body>
+</html>
+
