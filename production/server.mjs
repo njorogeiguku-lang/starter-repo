@@ -28,6 +28,7 @@ const MAX_BODY = 1_000_000;
 const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
+const chatAttempts = new Map();
 
 if (IS_PUBLIC && !AUTH_CONFIGURED) throw new Error('Refusing public startup: configure Supabase Auth and VEXUSN_SESSION_SECRET first.');
 if (AUTH_CONFIGURED && SESSION_SECRET.length < 32) throw new Error('VEXUSN_SESSION_SECRET must contain at least 32 characters.');
@@ -611,6 +612,29 @@ const server = createServer(async (req, res) => {
         await writeAudit(currentSession, workspaceId, 'workspace.state_saved', { document_count: data.documents.length, workflow_count: data.workflows.length });
         return json(res, 200, { saved: true });
       } catch (error) { console.warn('Workspace data save failed', error.name || 'Error'); return json(res, error.status || 502, { error: error.status ? error.message : 'Could not save your cloud workspace. Please retry.' }); }
+    }
+    if (req.method === 'POST' && path === '/api/chat') {
+      if (!API_KEY) return json(res, 503, { error: 'The VEXUSN assistant is not configured yet. Add OPENAI_API_KEY to the server environment.' });
+      if (AUTH_CONFIGURED && !currentSession) return json(res, 401, { error: 'Sign in to use the assistant.' });
+      if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
+      try {
+        const body = await readJson(req);
+        if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 40) return json(res, 400, { error: 'Send between 1 and 40 conversation messages.' });
+        const messages = body.messages.map(item => {
+          if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || !item.content.trim() || item.content.length > 6000) throw Object.assign(new Error('Each message must contain text up to 6,000 characters.'), { status: 400 });
+          return { role: item.role, content: item.content.trim() };
+        });
+        if (messages.at(-1).role !== 'user' || messages.reduce((sum, item) => sum + item.content.length, 0) > 48_000) return json(res, 400, { error: 'The latest message must be from you, and the conversation must be under 48,000 characters.' });
+        const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 45_000);
+        try {
+          const result = await fetch('https://api.openai.com/v1/responses', { method: 'POST', signal: controller.signal, headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: MODEL, store: false, max_output_tokens: 1600, instructions: 'You are VEXUSN, a clear and helpful AI workspace assistant. Help with research, writing, summaries, planning, math, coding, business questions, and everyday work. Be accurate, state uncertainty, and do not claim to have accessed files or integrations unless the user supplied their contents. Keep responses readable in plain text.', input: messages }) });
+          const response = await result.json().catch(() => ({}));
+          if (!result.ok) { console.warn('Assistant provider request failed', result.status, response.error?.code || 'no_code'); return json(res, result.status === 429 ? 429 : 502, { error: result.status === 429 ? 'AI usage is temporarily limited. Try again shortly.' : 'The assistant is temporarily unavailable. Please try again.' }); }
+          const reply = response.output_text || (response.output || []).flatMap(item => item.type === 'message' ? (item.content || []).filter(part => part.type === 'output_text').map(part => part.text) : []).join('');
+          if (typeof reply !== 'string' || !reply.trim() || reply.length > 24_000) throw new Error('Invalid assistant response.');
+          return json(res, 200, { reply, usage: Number(response.usage?.total_tokens) || 0 });
+        } finally { clearTimeout(timer); }
+      } catch (error) { console.warn('Assistant request failed', error.name || 'Error', error.status || 'no_status'); return json(res, error.status || 502, { error: error.status ? error.message : 'The assistant could not respond. Please try again.' }); }
     }
     if (req.method === 'POST' && path === '/api/generate') {
       if (!API_KEY) return json(res, 503, { error: 'AI drafting is not configured.' });

@@ -66,3 +66,10 @@ Open <http://127.0.0.1:4174>. To exercise accounts and cloud persistence locally
 Each account receives an isolated workspace. Documents are stored in Supabase. Supabase documents AES-256 encryption at rest and TLS-protected connections; its APIs currently accept TLS 1.2 and TLS 1.3, so this setup must not be described as TLS-1.3-only. The session cookie is encrypted with AES-256-GCM using `VEXUSN_SESSION_SECRET` and marked HttpOnly, Secure in production, and SameSite=Strict. The app writes audit entries when workspace data is saved; that is not a full compliance audit trail.
 
 OpenAI requests set `store: false`, but this setting alone is not Zero Data Retention. OpenAI's standard abuse-monitoring retention may retain content for up to 30 days; Zero Data Retention requires the organization/project to be approved and configured for it. Do not process regulated or confidential client data until the provider agreements, retention controls, backups, access controls, privacy terms, and independent security review are confirmed. Supabase-managed encryption is provider-side encryption, not application-level encryption of document fields.
+
+
+## VEXUSN AI assistant
+
+The production workspace includes a conversational assistant at **AI Assistant**. It sends bounded conversation history to the server-side OpenAI Responses API, requests `store: false`, applies an IP-based limit of 12 requests per minute, and never sends the API key to the browser. Chat history is stored in browser local storage, separated by signed-in account on a shared browser; it is not synchronized to Supabase. The route follows the app's existing sign-in and billing gate. The GitHub Pages demo is static and cannot call this endpoint.
+
+Set `OPENAI_API_KEY` and a supported `OPENAI_MODEL` in the production host to activate replies. If the key is missing, the assistant view reports that configuration is needed. Provider requests can incur charges and `store: false` is not a zero-retention guarantee. Do not paste confidential or regulated data until provider terms and organizational controls are verified.
