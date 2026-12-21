@@ -1,5 +1,7 @@
 -- Proposal shares are private bearer links. Only the server-side service role
 -- can read them; clients reach them through the rate-limited VEXUSN API.
+-- Documents are unique by id; add the matching composite key for workspace-safe references.
+create unique index if not exists documents_workspace_id_unique on public.documents(workspace_id, id);
 create table if not exists public.client_shares (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
@@ -32,3 +34,4 @@ alter table public.client_shares enable row level security;
 alter table public.client_messages enable row level security;
 revoke all on public.client_shares, public.client_messages from public, anon, authenticated;
 grant all on public.client_shares, public.client_messages to service_role;
+
