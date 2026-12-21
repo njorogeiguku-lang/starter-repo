@@ -4,10 +4,20 @@ const message=document.getElementById('auth-message');
 const workspaceField=document.getElementById('workspace-field');
 const passwordField=document.getElementById('password-field');
 const passwordInput=document.getElementById('password');
+const passwordToggle=document.getElementById('toggle-password');
 const submitButton=document.getElementById('submit-auth');
 const toggleButton=document.getElementById('toggle-mode');
 const forgotButton=document.getElementById('forgot-password');
 let mode='login';
+
+passwordToggle.onclick=()=>{
+  const showing=passwordInput.type==='password';
+  passwordInput.type=showing?'text':'password';
+  passwordToggle.textContent=showing?'Hide':'Show';
+  passwordToggle.setAttribute('aria-label',`${showing?'Hide':'Show'} password`);
+  passwordToggle.setAttribute('aria-pressed',String(showing));
+  passwordInput.focus();
+};
 
 function setMessage(text,error=false){message.textContent=text;message.classList.toggle('error',error);}
 function setMode(next){
@@ -75,4 +85,3 @@ async function handleAuthLink(){
 }
 setMode(new URLSearchParams(location.search).get('mode')==='reset'?'login':'login');
 handleAuthLink();
-
