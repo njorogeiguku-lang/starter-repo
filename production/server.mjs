@@ -25,7 +25,7 @@ const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' :
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const BILLING_KEY = BILLING_SECRET ? createHash('sha256').update(BILLING_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'client.html', 'client.js', 'client.css', 'studio.html', 'studio.js', 'studio.css']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'client.html', 'client.js', 'client.css', 'studio.html', 'studio.js', 'studio.css', 'manifest.webmanifest', 'sw.js', 'offline.html', 'pwa-icon.svg', 'pwa-icon-192.png', 'pwa-icon-512.png']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
@@ -309,7 +309,7 @@ function validateIntake(payload) {
 }
 async function sendFile(res, file) {
   const content = await readFile(resolve(ROOT, file));
-  const type = ({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' })[extname(file)];
+  const type = ({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' })[extname(file)];
   responseHeaders(res, type); res.writeHead(200); res.end(content);
 }
 
