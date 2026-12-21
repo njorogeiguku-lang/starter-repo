@@ -223,8 +223,8 @@ document.getElementById('refresh-client-shares').onclick=loadClientShares;
 document.getElementById('theme-toggle').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=state.theme;document.getElementById('theme-toggle').textContent=state.theme==='dark'?'☀':'☾';saveState();};
 document.getElementById('share-app').onclick=()=>{
   const link=location.origin;
-  showModal(`<div class="eyebrow">SHARE FLOWFORGE</div><h2>Invite someone to FlowForge</h2><p class="modal-lead">Share this secure sign-in link. Each person creates their own account and private workspace.</p><div class="phone-url-list"><a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a></div><button class="secondary-button copy-invite" id="copy-app-link">Copy sign-in link</button><p class="phone-footnote">This link opens the hosted app. It does not grant access to your workspace documents.</p><div class="modal-actions"><button class="primary-button" id="share-close">Done</button></div>`);
-  document.getElementById('copy-app-link').onclick=async()=>{try{await navigator.clipboard.writeText(link);notify('FlowForge sign-in link copied.');}catch{notify('Select and copy the sign-in link above.');}};
+  showModal(`<div class="eyebrow">SHARE VEXUSN</div><h2>Invite someone to VEXUSN</h2><p class="modal-lead">Share this secure sign-in link. Each person creates their own account and private workspace.</p><div class="phone-url-list"><a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a></div><button class="secondary-button copy-invite" id="copy-app-link">Copy sign-in link</button><p class="phone-footnote">This link opens the hosted app. It does not grant access to your workspace documents.</p><div class="modal-actions"><button class="primary-button" id="share-close">Done</button></div>`);
+  document.getElementById('copy-app-link').onclick=async()=>{try{await navigator.clipboard.writeText(link);notify('VEXUSN sign-in link copied.');}catch{notify('Select and copy the sign-in link above.');}};
   document.getElementById('share-close').onclick=closeModal;
 };document.getElementById('sign-out').onclick=async()=>{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});window.location.assign('/login');};
 document.getElementById('document-search').addEventListener('input',renderDocuments); document.getElementById('document-filter').addEventListener('change',renderDocuments);
@@ -249,6 +249,7 @@ if ('serviceWorker' in navigator) window.addEventListener('load', () => navigato
     const billing=await billingResponse.json().catch(()=>({}));
     if(billing.required&&!billing.entitled){location.replace('/billing');return;}
     signedInUser=session.user;assistantHistoryKey=`vexusn-assistant-history-${session.user.id}`;assistantMessages=loadAssistantHistory(assistantHistoryKey);
+    const accountLink=document.createElement('a');accountLink.href='/account';accountLink.className='text-link invite-button';accountLink.textContent='Account & privacy';document.querySelector('.top-actions').insertBefore(accountLink,document.getElementById('sign-out'));
     const workspaceName=session.user.workspaceName||`${session.user.email?.split('@')[0]||'My'} workspace`;
     document.getElementById('workspace-name').textContent=workspaceName;
     document.getElementById('account-label').textContent=session.user.email||'Private workspace';
