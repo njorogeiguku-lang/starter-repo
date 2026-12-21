@@ -25,7 +25,7 @@ const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' :
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const BILLING_KEY = BILLING_SECRET ? createHash('sha256').update(BILLING_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'client.html', 'client.js', 'client.css', 'studio.html', 'studio.js', 'studio.css', 'manifest.webmanifest', 'sw.js', 'offline.html', 'pwa-icon.svg', 'pwa-icon-192.png', 'pwa-icon-512.png']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'account.html', 'account.js', 'account.css', 'billing.html', 'billing.js', 'billing.css', 'client.html', 'client.js', 'client.css', 'studio.html', 'studio.js', 'studio.css', 'manifest.webmanifest', 'sw.js', 'offline.html', 'pwa-icon.svg', 'pwa-icon-192.png', 'pwa-icon-512.png']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
@@ -167,6 +167,12 @@ async function supabaseAdminRest(path, { method = 'GET', body, prefer } = {}) {
     try { data = text ? JSON.parse(text) : null; } catch {}
     return { ok: result.ok, status: result.status, data };
   } finally { clearTimeout(timer); }
+}
+async function supabaseAdminAuth(path, { method = 'GET' } = {}) {
+  if (!SUPABASE_SERVICE_ROLE_KEY) throw new Error('Account deletion is not configured.');
+  const headers = { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` };
+  const result = await fetch(authUrl(path), { method, headers, signal: AbortSignal.timeout(10_000) });
+  return { ok: result.ok, status: result.status, data: result.status === 204 ? null : await result.json().catch(() => null) };
 }
 async function paystackRequest(path, { method = 'GET', body } = {}) {
   if (!PAYSTACK_SECRET_KEY) throw new Error('Paystack is not configured.');
@@ -433,13 +439,16 @@ const server = createServer(async (req, res) => {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
     if (req.method === 'GET' && path === '/studio') return sendFile(res, 'studio.html');
+    if (req.method === 'GET' && path === '/account') return sendFile(res, 'account.html');
+    if (req.method === 'GET' && path === '/account.css') return sendFile(res, 'account.css');
+    if (req.method === 'GET' && path === '/account.js') return sendFile(res, 'account.js');
     if (req.method === 'GET' && ['/billing.css', '/billing.js'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && ['/login', '/login.html', '/auth/callback', '/auth/reset'].includes(path)) {
       if (AUTH_CONFIGURED && path === '/login') { const session = await authenticated(req, res); if (session) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/' }); return res.end(); } }
       return sendFile(res, 'login.html');
     }
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), clientSharingConfigured: Boolean(SUPABASE_SERVICE_ROLE_KEY), billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
+    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), clientSharingConfigured: Boolean(SUPABASE_SERVICE_ROLE_KEY), accountDeletionConfigured: Boolean(SUPABASE_SERVICE_ROLE_KEY), billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
@@ -496,6 +505,43 @@ const server = createServer(async (req, res) => {
       if (session) await supabaseAuth('logout', { method: 'POST', accessToken: session.access_token }).catch(() => {});
       clearSessionCookie(req, res);
       return json(res, 200, { signedOut: true });
+    }
+    if (req.method === 'POST' && path === '/api/account/delete') {
+      if (!AUTH_CONFIGURED || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Account deletion is temporarily unavailable. Please try again later.' });
+      if (!limited(authAttempts, req, 3, 60 * 60_000)) return json(res, 429, { error: 'Too many deletion attempts. Try again later.' });
+      const session = await authenticated(req, res);
+      if (!session) return json(res, 401, { error: 'Sign in again to delete your account.' });
+      const body = await readJson(req);
+      if (typeof body.password !== 'string' || body.password.length < 12 || body.password.length > 1024) return json(res, 400, { error: 'Enter your current password to confirm this request.' });
+      if (body.confirmation !== 'DELETE MY ACCOUNT') return json(res, 400, { error: 'Type DELETE MY ACCOUNT to confirm.' });
+      const verified = await supabaseAuth('token', { method: 'POST', query: { grant_type: 'password' }, body: { email: session.user.email, password: body.password } });
+      if (!verified.ok || verified.data?.user?.id !== session.user.id) return json(res, 401, { error: 'The current password is incorrect. Nothing was deleted.' });
+      try {
+        const userId = encodeURIComponent(session.user.id);
+        const memberResult = await supabaseAdminRest(`workspace_members?select=workspace_id,role&user_id=eq.${userId}`);
+        if (!memberResult.ok) return json(res, 503, { error: 'Could not check your workspace before deletion. Nothing was deleted; please retry.' });
+        const memberships = memberResult.data || [];
+        if (memberships.some(member => member.role !== 'owner')) return json(res, 409, { error: 'Transfer or remove your access from shared workspaces before deleting this account.' });
+        const ownerWorkspaces = memberships.map(member => member.workspace_id);
+        for (const workspaceId of ownerWorkspaces) {
+          const countResult = await supabaseAdminRest(`workspace_members?select=user_id&workspace_id=eq.${encodeURIComponent(workspaceId)}`);
+          if (!countResult.ok) return json(res, 503, { error: 'Could not verify workspace ownership. Nothing was deleted; please retry.' });
+          if ((countResult.data || []).length > 1) return json(res, 409, { error: 'This workspace has other members. Transfer ownership and remove their access before deleting this account.' });
+        }
+        const billingResult = await supabaseAdminRest(`billing_subscriptions?select=status&user_id=eq.${userId}`);
+        if (!billingResult.ok) return json(res, 503, { error: 'Could not check billing status. Nothing was deleted; please retry.' });
+        if ((billingResult.data || []).some(item => ['trialing', 'active', 'past_due', 'non_renewing'].includes(item.status))) return json(res, 409, { error: 'Cancel your active subscription in Plan & billing before deleting this account.' });
+        for (const workspaceId of ownerWorkspaces) {
+          const removed = await supabaseAdminRest(`workspaces?id=eq.${encodeURIComponent(workspaceId)}`, { method: 'DELETE' });
+          if (!removed.ok) return json(res, 503, { error: 'Workspace data was not fully deleted. Please retry or contact support.' });
+        }
+        const removedUser = await supabaseAdminAuth(`admin/users/${userId}`, { method: 'DELETE' });
+        if (!removedUser.ok) return json(res, 502, { error: 'Workspace data was deleted, but account removal did not finish. Sign in and retry, or contact support.' });
+        clearSessionCookie(req, res);
+        return json(res, 200, { deleted: true });
+      } catch {
+        return json(res, 503, { error: 'Account deletion could not be completed. Please try again later.' });
+      }
     }
     if (req.method === 'GET' && path === '/api/session') {
       if (!AUTH_CONFIGURED) return json(res, 200, { authRequired: false, authenticated: false });
