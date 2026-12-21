@@ -30,7 +30,7 @@
         </div>
         <div class="field" id="password-field">
           <label for="password">Password</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="1024" placeholder="At least 12 characters">
+          <div class="password-input-wrap"><input id="password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="1024" placeholder="At least 12 characters"><button id="toggle-password" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false">Show</button></div>
         </div>
         <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
         <button id="submit-auth" class="primary-button" type="submit">Sign in</button>
@@ -44,5 +44,4 @@
   <script src="/login.js" defer></script>
 </body>
 </html>
-
 
