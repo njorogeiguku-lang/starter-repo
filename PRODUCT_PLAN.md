@@ -1,4 +1,4 @@
-# FlowForge AI — Agency onboarding blueprint
+# VEXUSN — Agency onboarding blueprint
 
 ## Product identity
 
@@ -8,7 +8,7 @@
 
 **Product promise:** Capture a new client brief once, then shape it into a proposal, project brief, and kickoff checklist, with visible onboarding progress.
 
-This is a product hypothesis, not a revenue forecast. An agency operations survey identifies new client acquisition as a leading challenge and reports many agencies revising their proposal processes; it does not establish willingness to pay for FlowForge. [Kantata agency operations survey](https://www.kantata.com/resource/the-state-of-agency-operations-survey)
+This is a product hypothesis, not a revenue forecast. An agency operations survey identifies new client acquisition as a leading challenge and reports many agencies revising their proposal processes; it does not establish willingness to pay for VEXUSN. [Kantata agency operations survey](https://www.kantata.com/resource/the-state-of-agency-operations-survey)
 
 ## Pricing hypothesis and $20k MRR arithmetic
 
