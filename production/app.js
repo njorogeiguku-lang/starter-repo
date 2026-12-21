@@ -7,6 +7,9 @@ const key = 'flowforge-ai-state-v1', cloudUiKey = 'flowforge-ai-cloud-ui-v1';
 const steps = ['Intake captured', 'Proposal reviewed', 'Project brief shared', 'Kickoff ready'];
 let legacyState = loadState(), state = { ...legacyState, docs: [], workflows: [] }, editingId = null, toastTimer;
 let aiAvailable = false, cloudEnabled = false, saveQueue = Promise.resolve(true), signedInUser = null;
+const assistantHistoryKey = 'vexusn-assistant-history-v1';
+let assistantMessages = (() => { try { const items = JSON.parse(localStorage.getItem(assistantHistoryKey) || '[]'); return Array.isArray(items) ? items.filter(item => ['user', 'assistant'].includes(item.role) && typeof item.content === 'string').slice(-80) : []; } catch { return []; } })();
+let assistantBusy = false;
 state.workflows = (state.workflows || []).map(w => ({
   ...w, id: w.id || crypto.randomUUID(), client: w.client || 'Existing client',
   project: w.project || w.title || 'Agency project', service: w.service || 'Client onboarding',
@@ -127,9 +130,54 @@ function openEditor(id) {
 }
 async function saveEditor() { const doc=state.docs.find(d=>d.id===editingId); if(!doc)return; doc.title=document.getElementById('editor-title').value.trim()||'Untitled document'; doc.content=cleanDocument(document.getElementById('editor-area').innerHTML); doc.updated=Date.now(); const saved=await saveState(); renderDocuments(); closeModal(); notify(saved&&cloudEnabled?'Document saved to your private workspace.':saved?'Document saved on this device.':'Document could not be synced. Please retry.'); }
 function exportDoc() { const doc=state.docs.find(d=>d.id===editingId), title=document.getElementById('editor-title').value||doc.title; const body=cleanDocument(document.getElementById('editor-area').innerHTML); const html=`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{max-width:760px;margin:60px auto;font:16px/1.8 Georgia,serif;color:#252536;padding:0 24px}h1,h2{font-family:Arial,sans-serif}</style></head><body>${body}</body></html>`; const link=document.createElement('a'); link.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); link.download=`${title.replace(/[^a-z0-9]+/gi,'-').toLowerCase()||'document'}.html`; link.click(); URL.revokeObjectURL(link.href); notify('Your draft downloaded as an HTML file.'); }
-function navigate(view) { document.querySelectorAll('.page-content').forEach(el=>el.classList.add('hidden')); document.getElementById(`${view}-view`).classList.remove('hidden'); document.getElementById('crumb').textContent={overview:'Overview',documents:'Documents',workflows:'Workflows'}[view]; document.querySelectorAll('.nav-item').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view)); if(view==='documents')renderDocuments(); if(view==='workflows')renderWorkflows(); window.scrollTo(0,0); }
+function renderAssistant() {
+  const host = document.getElementById('assistant-messages'); if (!host) return;
+  host.replaceChildren();
+  if (!assistantMessages.length) {
+    const empty = document.createElement('div'); empty.className = 'assistant-empty';
+    const mark = document.createElement('div'); mark.className = 'assistant-mark'; mark.textContent = '✦';
+    const title = document.createElement('h2'); title.textContent = 'What would you like to work on?';
+    const copy = document.createElement('p'); copy.textContent = 'Ask a question, draft a message, summarize an idea, or make a plan.';
+    empty.append(mark, title, copy); host.append(empty); return;
+  }
+  for (const message of assistantMessages) {
+    const row = document.createElement('article'); row.className = `assistant-message ${message.role}`;
+    const label = document.createElement('span'); label.className = 'assistant-message-label'; label.textContent = message.role === 'assistant' ? 'VEXUSN' : 'You';
+    const text = document.createElement('div'); text.className = 'assistant-message-text'; text.textContent = message.content;
+    row.append(label, text);
+    if (message.role === 'assistant') {
+      const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'assistant-copy'; copy.textContent = 'Copy';
+      copy.onclick = async () => { try { await navigator.clipboard.writeText(message.content); notify('Response copied.'); } catch { notify('Copy unavailable in this browser.'); } };
+      row.append(copy);
+    }
+    host.append(row);
+  }
+  host.scrollTop = host.scrollHeight;
+}
+function saveAssistantHistory() { try { localStorage.setItem(assistantHistoryKey, JSON.stringify(assistantMessages.slice(-80))); } catch { notify('Conversation could not be saved in this browser.'); } }
+async function sendAssistantMessage(value) {
+  const content = String(value || '').trim(); if (!content || assistantBusy) return;
+  assistantMessages.push({ role: 'user', content }); assistantMessages = assistantMessages.slice(-80); saveAssistantHistory(); renderAssistant();
+  const input = document.getElementById('assistant-input'), button = document.getElementById('assistant-send');
+  assistantBusy = true; button.disabled = true; input.value = ''; input.disabled = true;
+  const note = document.getElementById('assistant-config-note'); note.textContent = 'VEXUSN is thinking…';
+  try {
+    const history = assistantMessages.slice(-40);
+    const response = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'The assistant could not respond. Try again.');
+    assistantMessages.push({ role: 'assistant', content: result.reply }); assistantMessages = assistantMessages.slice(-80); saveAssistantHistory(); renderAssistant();
+    note.textContent = 'Responses may be inaccurate. Review important information.';
+  } catch (error) {
+    note.textContent = error.message || 'The assistant is unavailable right now.';
+  } finally { assistantBusy = false; button.disabled = false; input.disabled = false; input.focus(); }
+}
+function navigate(view) { document.querySelectorAll('.page-content').forEach(el=>el.classList.add('hidden')); document.getElementById(`${view}-view`).classList.remove('hidden'); document.getElementById('crumb').textContent={overview:'Overview',documents:'Documents',workflows:'Workflows',assistant:'AI Assistant'}[view]; document.querySelectorAll('.nav-item').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view)); if(view==='documents')renderDocuments(); if(view==='workflows')renderWorkflows(); if(view==='assistant')renderAssistant(); window.scrollTo(0,0); }
 function roadmap() { showModal(`<div class="eyebrow">THE ROADMAP</div><h2>Built for agency work.</h2><p class="modal-lead">What works in this local MVP, and what still needs a production integration.</p><div class="integration-list"><div class="integration-row"><span class="integration-icon">✦</span><div><strong>Proposal, brief, and kickoff pack</strong><small>Working now · generated from one client intake</small></div><span class="coming">READY</span></div><div class="integration-row"><span class="integration-icon">◎</span><div><strong>OpenAI-assisted writing</strong><small>Available when this app runs with its local server and API access</small></div><span class="coming">CLOUD WORKSPACE</span></div><div class="integration-row"><span class="integration-icon">↗</span><div><strong>Calendar, project tools, and team invitations</strong><small>OAuth connections and shared team roles are planned next.</small></div><span class="coming">NEXT</span></div><div class="integration-row"><span class="integration-icon">◇</span><div><strong>Billing, enterprise SSO, and compliance validation</strong><small>Require provider setup, operational controls, and independent review.</small></div><span class="coming">SETUP</span></div></div><div class="modal-actions"><button class="primary-button" id="roadmap-close">Got it</button></div>`); document.getElementById('roadmap-close').onclick=closeModal; }
 
+document.getElementById('assistant-form').addEventListener('submit',event=>{event.preventDefault();const input=document.getElementById('assistant-input');sendAssistantMessage(input.value);});
+document.getElementById('assistant-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('assistant-form').requestSubmit();}});
+document.getElementById('clear-chat').onclick=()=>{if(!assistantMessages.length)return;if(!confirm('Clear this browser’s assistant conversation?'))return;assistantMessages=[];saveAssistantHistory();renderAssistant();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet.';};
 document.querySelectorAll('.nav-item').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.view));
 document.getElementById('new-document').onclick=()=>openIntake(); document.getElementById('new-document-list').onclick=()=>openIntake();
 document.getElementById('start-workflow').onclick=()=>openIntake();
@@ -181,7 +229,7 @@ async function initializeApp(){
   }
   document.documentElement.dataset.theme=state.theme;
   document.getElementById('theme-toggle').textContent=state.theme==='dark'?'☀':'☾';
-  renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();shell.classList.add('ready');
+  renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet. Add OPENAI_API_KEY to the server environment.';shell.classList.add('ready');
   if(cloudEnabled)offerLocalImport(legacyState);
 }
 initializeApp().catch(error=>{document.querySelector('.app-shell').classList.add('ready');notify(error.message||'Could not start FlowForge.');});
