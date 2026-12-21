@@ -12,8 +12,8 @@ const IS_PUBLIC = !['127.0.0.1', '::1', 'localhost'].includes(HOST);
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-const SESSION_SECRET = process.env.FLOWFORGE_SESSION_SECRET || '';
-const BILLING_SECRET = process.env.FLOWFORGE_BILLING_SECRET || '';
+const SESSION_SECRET = process.env.VEXUSN_SESSION_SECRET || '';
+const BILLING_SECRET = process.env.VEXUSN_BILLING_SECRET || '';
 const AUTH_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && SESSION_SECRET);
 const BILLING_REQUIRED = process.env.BILLING_REQUIRED === 'true';
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
@@ -21,7 +21,7 @@ const PAYSTACK_PLAN_CODES = { solo: process.env.PAYSTACK_PLAN_CODE_SOLO || '', s
 const BILLING_CONFIGURED = Boolean(SUPABASE_SERVICE_ROLE_KEY && PAYSTACK_SECRET_KEY && BILLING_SECRET && Object.values(PAYSTACK_PLAN_CODES).every(Boolean));
 const API_KEY = process.env.OPENAI_API_KEY || '';
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-astra';
-const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-flowforge_session' : 'flowforge_session';
+const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const BILLING_KEY = BILLING_SECRET ? createHash('sha256').update(BILLING_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
@@ -29,8 +29,8 @@ const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html
 const authAttempts = new Map();
 const generationAttempts = new Map();
 
-if (IS_PUBLIC && !AUTH_CONFIGURED) throw new Error('Refusing public startup: configure Supabase Auth and FLOWFORGE_SESSION_SECRET first.');
-if (AUTH_CONFIGURED && SESSION_SECRET.length < 32) throw new Error('FLOWFORGE_SESSION_SECRET must contain at least 32 characters.');
+if (IS_PUBLIC && !AUTH_CONFIGURED) throw new Error('Refusing public startup: configure Supabase Auth and VEXUSN_SESSION_SECRET first.');
+if (AUTH_CONFIGURED && SESSION_SECRET.length < 32) throw new Error('VEXUSN_SESSION_SECRET must contain at least 32 characters.');
 if (IS_PUBLIC && !SUPABASE_URL.startsWith('https://')) throw new Error('Refusing public startup: SUPABASE_URL must use HTTPS.');
 if (IS_PUBLIC && BILLING_REQUIRED && (!BILLING_CONFIGURED || !AUTH_CONFIGURED || !BILLING_KEY)) throw new Error('Refusing public startup: complete Supabase billing and Paystack production configuration first.');
 
@@ -225,7 +225,7 @@ function safeAuthMessage(data, fallback = 'We could not complete that request. C
   return allowed.has(message) ? message : fallback;
 }
 function siteUrl(req, path = '') {
-  const configured = process.env.FLOWFORGE_SITE_URL || process.env.RENDER_EXTERNAL_URL || '';
+  const configured = process.env.VEXUSN_SITE_URL || process.env.RENDER_EXTERNAL_URL || '';
   if (configured) return new URL(path, configured).toString();
   const proto = req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http');
   return new URL(path, `${proto}://${req.headers.host}`).toString();
@@ -341,15 +341,15 @@ async function billingCallback(req, res) {
     const verified = await paystackRequest(`transaction/verify/${encodeURIComponent(reference)}`);
     const txn = verified.data?.data;
     if (!verified.ok || txn?.status !== 'success') return json(res, 409, { pending: true, message: 'We have not received a completed card verification yet.' });
-    const matches = txn.reference === reference && Number(txn.amount) === 300 && txn.currency === 'KES' && String(txn.customer?.email || '').toLowerCase() === String(session.user.email || '').toLowerCase() && txn.metadata?.flowforge_reference === reference && txn.metadata?.tier === checkout.tier;
+    const matches = txn.reference === reference && Number(txn.amount) === 300 && txn.currency === 'KES' && String(txn.customer?.email || '').toLowerCase() === String(session.user.email || '').toLowerCase() && txn.metadata?.vexusn_reference === reference && txn.metadata?.tier === checkout.tier;
     if (!matches || !txn.authorization?.authorization_code || !txn.customer?.customer_code) {
-      const refund = await paystackRequest('refund', { method: 'POST', body: { transaction: txn.id, customer_note: 'FlowForge trial card verification', merchant_note: 'Refund verification that could not be matched to trial' } });
+      const refund = await paystackRequest('refund', { method: 'POST', body: { transaction: txn.id, customer_note: 'VEXUSN trial card verification', merchant_note: 'Refund verification that could not be matched to trial' } });
       if (!refund.ok) return json(res, 502, { error: 'Card verification succeeded, but its refund needs attention. Contact support before retrying.' });
       await patchBillingCheckout(reference, { status: 'failed', provider_transaction_id: txn.id });
       return json(res, 409, { error: 'Card verification could not be matched to this account. A refund has been requested; contact support if it does not appear.' });
     }
     if (!txn.authorization.reusable) {
-      const refund = await paystackRequest('refund', { method: 'POST', body: { transaction: txn.id, customer_note: 'FlowForge trial card verification', merchant_note: 'Refund non-reusable trial card authorization' } });
+      const refund = await paystackRequest('refund', { method: 'POST', body: { transaction: txn.id, customer_note: 'VEXUSN trial card verification', merchant_note: 'Refund non-reusable trial card authorization' } });
       if (!refund.ok) return json(res, 502, { error: 'Card verification succeeded, but its refund needs attention. Contact support before retrying.' });
       await patchBillingCheckout(reference, { status: 'failed', provider_transaction_id: txn.id });
       return json(res, 422, { error: 'This card could not be saved for recurring billing. The verification payment has been refunded; try another card.' });
@@ -363,7 +363,7 @@ async function billingCallback(req, res) {
     const refundList = await paystackRequest(`refund?transaction=${encodeURIComponent(checkout.provider_transaction_id)}`);
     const existingRefund = refundList.ok && Array.isArray(refundList.data?.data) && refundList.data.data.some(refund => ['pending', 'processing', 'processed'].includes(String(refund.status).toLowerCase()));
     if (!existingRefund) {
-      const refund = await paystackRequest('refund', { method: 'POST', body: { transaction: checkout.provider_transaction_id, customer_note: 'FlowForge 30-day free trial card verification', merchant_note: 'Refund trial verification charge' } });
+      const refund = await paystackRequest('refund', { method: 'POST', body: { transaction: checkout.provider_transaction_id, customer_note: 'VEXUSN 30-day free trial card verification', merchant_note: 'Refund trial verification charge' } });
       if (!refund.ok) return json(res, 502, { error: 'The KES 3 verification payment succeeded, but the refund could not be confirmed. Contact support before trying again.' });
     }
     await patchBillingCheckout(reference, { status: 'refund_pending' });
@@ -402,7 +402,7 @@ async function bankBillingCallback(req, res) {
   const verified = await paystackRequest(`transaction/verify/${encodeURIComponent(reference)}`);
   const txn = verified.data?.data;
   if (!verified.ok || txn?.status !== 'success') return json(res, 409, { pending: true, message: 'Paystack has not confirmed the bank transfer yet. Once confirmed, refresh this page.' });
-  const matches = txn.reference === reference && Number(txn.amount) === Number(checkout.plan_amount) && txn.currency === checkout.plan_currency && checkout.plan_currency === 'KES' && String(txn.customer?.email || '').toLowerCase() === String(session.user.email || '').toLowerCase() && txn.metadata?.flowforge_reference === reference && txn.metadata?.tier === checkout.tier && ['bank_transfer', 'bank'].includes(txn.channel);
+  const matches = txn.reference === reference && Number(txn.amount) === Number(checkout.plan_amount) && txn.currency === checkout.plan_currency && checkout.plan_currency === 'KES' && String(txn.customer?.email || '').toLowerCase() === String(session.user.email || '').toLowerCase() && txn.metadata?.vexusn_reference === reference && txn.metadata?.tier === checkout.tier && ['bank_transfer', 'bank'].includes(txn.channel);
   if (!matches) { await patchBillingCheckout(reference, { status: 'failed', provider_transaction_id: txn.id }); return json(res, 409, { error: 'The bank payment did not match this checkout. Contact support before trying again.' }); }
   const paidAt = txn.paid_at ? new Date(txn.paid_at).toISOString() : new Date().toISOString();
   const periodEnd = addCalendarDays(paidAt, 30);
@@ -522,7 +522,7 @@ const server = createServer(async (req, res) => {
       const saved = await supabaseAdminRest('billing_checkouts', { method: 'POST', prefer: 'return=minimal', body: { user_id: session.user.id, workspace_id: workspaceId, reference, tier, plan_code: plan.code, plan_amount: plan.amount, plan_currency: plan.currency, verification_amount: 300, status: 'initializing' } });
       if (!saved.ok) return json(res, 503, { error: 'Could not start checkout. Please try again.' });
       let initialized;
-      try { initialized = await paystackRequest('transaction/initialize', { method: 'POST', body: { email: session.user.email, amount: '300', currency: 'KES', channels: ['card'], reference, callback_url: siteUrl(req, `/billing?reference=${encodeURIComponent(reference)}`), metadata: { flowforge_reference: reference, tier, trial_days: 30 } } }); }
+      try { initialized = await paystackRequest('transaction/initialize', { method: 'POST', body: { email: session.user.email, amount: '300', currency: 'KES', channels: ['card'], reference, callback_url: siteUrl(req, `/billing?reference=${encodeURIComponent(reference)}`), metadata: { vexusn_reference: reference, tier, trial_days: 30 } } }); }
       catch { await patchBillingCheckout(reference, { status: 'failed' }); return json(res, 502, { error: 'Paystack is not reachable right now. No checkout was opened; try again shortly.' }); }
       const checkoutUrl = initialized.data?.data?.authorization_url;
       if (!initialized.ok || typeof checkoutUrl !== 'string' || !checkoutUrl.startsWith('https://checkout.paystack.com/')) {
@@ -549,7 +549,7 @@ const server = createServer(async (req, res) => {
       const saved = await supabaseAdminRest('billing_checkouts', { method: 'POST', prefer: 'return=minimal', body: { user_id: session.user.id, workspace_id: workspaceId, reference, tier, plan_code: plan.code, plan_amount: plan.amount, plan_currency: plan.currency, payment_mode: 'bank_once', status: 'initializing' } });
       if (!saved.ok) return json(res, 503, { error: 'Could not start bank checkout. Please try again.' });
       let initialized;
-      try { initialized = await paystackRequest('transaction/initialize', { method: 'POST', body: { email: session.user.email, amount: String(plan.amount), currency: plan.currency, channels: ['bank_transfer'], reference, callback_url: siteUrl(req, `/billing?mode=bank&reference=${encodeURIComponent(reference)}`), metadata: { flowforge_reference: reference, tier, payment_mode: 'bank_once', access_days: 30 } } }); }
+      try { initialized = await paystackRequest('transaction/initialize', { method: 'POST', body: { email: session.user.email, amount: String(plan.amount), currency: plan.currency, channels: ['bank_transfer'], reference, callback_url: siteUrl(req, `/billing?mode=bank&reference=${encodeURIComponent(reference)}`), metadata: { vexusn_reference: reference, tier, payment_mode: 'bank_once', access_days: 30 } } }); }
       catch { await patchBillingCheckout(reference, { status: 'failed' }); return json(res, 502, { error: 'Paystack is not reachable right now. No checkout was opened; try again shortly.' }); }
       const checkoutUrl = initialized.data?.data?.authorization_url;
       if (!initialized.ok || typeof checkoutUrl !== 'string' || !checkoutUrl.startsWith('https://checkout.paystack.com/')) { await patchBillingCheckout(reference, { status: 'failed' }); return json(res, 502, { error: 'Paystack could not open secure bank checkout. Try again shortly.' }); }
@@ -634,4 +634,4 @@ const server = createServer(async (req, res) => {
 server.requestTimeout = 30_000;
 server.headersTimeout = 35_000;
 server.keepAliveTimeout = 5_000;
-server.listen(PORT, HOST, () => console.log(`FlowForge AI production app listening on ${HOST}:${PORT}${AUTH_CONFIGURED ? ' with managed authentication configured' : ' in local demo mode'}`));
+server.listen(PORT, HOST, () => console.log(`VEXUSN AI production app listening on ${HOST}:${PORT}${AUTH_CONFIGURED ? ' with managed authentication configured' : ' in local demo mode'}`));
