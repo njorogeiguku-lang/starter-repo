@@ -3,25 +3,36 @@ const message=document.getElementById('auth-message');
 const workspaceField=document.getElementById('workspace-field');
 const passwordField=document.getElementById('password-field');
 const passwordInput=document.getElementById('password');
+const passwordToggle=document.getElementById('toggle-password');
+const emailInput=document.getElementById('email');
 const submitButton=document.getElementById('submit-auth');
 const toggleButton=document.getElementById('toggle-mode');
 const forgotButton=document.getElementById('forgot-password');
 let mode='login';
 
 function setMessage(text,error=false){message.textContent=text;message.classList.toggle('error',error);}
+function setPasswordVisibility(visible){
+  passwordInput.type=visible?'text':'password';
+  passwordToggle.textContent=visible?'Hide':'Show';
+  passwordToggle.setAttribute('aria-label',visible?'Hide password':'Show password');
+  passwordToggle.setAttribute('aria-pressed',String(visible));
+}
+passwordToggle.addEventListener('click',()=>setPasswordVisibility(passwordInput.type==='password'));
 function setMode(next){
   mode=next;
   const signup=mode==='register', recovery=mode==='recover', reset=mode==='reset';
   document.getElementById('auth-heading').textContent=signup?'Create your workspace':recovery?'Reset your password':reset?'Choose a new password':'Welcome back.';
-  document.getElementById('auth-intro').textContent=signup?'Start a private workspace for your agency.':recovery?'We’ll email you a secure password reset link.':reset?'Choose a new password to secure your account.':'Sign in to your secure workspace.';
+  document.getElementById('auth-intro').textContent=signup?'Create an account with any valid email address.':recovery?'We’ll email you a secure password reset link.':reset?'Choose a new password to secure your account.':'Sign in to your secure workspace.';
   workspaceField.hidden=!signup;
   document.getElementById('email-field').hidden=reset;
   passwordField.hidden=recovery;
-  document.getElementById('email').required=!reset;
+  emailInput.required=!reset;
   document.getElementById('workspace-name').required=signup;
   passwordInput.required=!recovery;
-  passwordInput.autocomplete=reset?'new-password':signup?'new-password':'current-password';
+  passwordInput.autocomplete=reset||signup?'new-password':'current-password';
   passwordInput.placeholder=reset||signup?'At least 12 characters':'Your password';
+  passwordInput.minLength=signup||reset?12:0;
+  setPasswordVisibility(false);
   submitButton.textContent=signup?'Create account':recovery?'Send reset link':reset?'Save new password':'Sign in';
   forgotButton.hidden=signup||recovery||reset;
   toggleButton.hidden=reset;
@@ -40,6 +51,7 @@ forgotButton.onclick=()=>setMode('recover');
 form.onsubmit=async event=>{
   event.preventDefault();setMessage('');submitButton.disabled=true;
   const values=Object.fromEntries(new FormData(form));
+  values.email=typeof values.email==='string'?values.email.trim().toLowerCase():'';
   try{
     if(mode==='register'){
       const result=await post('/api/auth/register',values);
