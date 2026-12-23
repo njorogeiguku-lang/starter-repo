@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { providerStatus, generateText, startMedia, mediaStatus } from './ai-providers.mjs';
+import { paidServicesEnabled } from './spend-policy.mjs';
 import { isIP } from 'node:net';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -276,8 +277,8 @@ const handleRequest = async (req, res) => {
     if (req.method === 'GET' && ['/account', '/signup'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/auth/callback', '/auth/reset'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') { const token = aiGatewayToken(), providers = providerStatus(token); const aiAvailable = ['openai', 'claude', 'gemini'].some(name => providers[name]?.configured); const mediaAvailable = Boolean(providers.vexusnMedia?.configured); return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable, mediaAvailable, aiGateway: { configured: Boolean(token), authentication: token ? 'vercel-oidc-or-gateway-key' : 'provider-key' }, providers, billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED }); }
-    if (req.method === 'GET' && path === '/api/ai/providers') return json(res, 200, { providers: providerStatus(aiGatewayToken()) });
+    if (req.method === 'GET' && path === '/api/health') { const token = aiGatewayToken(), providers = providerStatus(token), paidEnabled = paidServicesEnabled(); const aiAvailable = paidEnabled && ['openai', 'claude', 'gemini'].some(name => providers[name]?.configured); const mediaAvailable = paidEnabled && Boolean(providers.vexusnMedia?.configured); return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, paidServicesEnabled: paidEnabled, aiAvailable, mediaAvailable, aiGateway: { configured: Boolean(token), authentication: token ? 'vercel-oidc-or-gateway-key' : 'provider-key' }, providers, billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED }); }
+    if (req.method === 'GET' && path === '/api/ai/providers') return json(res, 200, { paidServicesEnabled: paidServicesEnabled(), providers: providerStatus(aiGatewayToken()) });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
@@ -395,6 +396,7 @@ const handleRequest = async (req, res) => {
     }
     if (req.method === 'POST' && path === '/api/media/start') {
       if (!AUTH_CONFIGURED || !currentSession) return json(res, 401, { error: 'Sign in to use VEXUSN image and video generation.' });
+      if (!paidServicesEnabled()) return json(res, 503, { error: 'Image and video generation are paused to protect VEXUSN’s zero-cost launch policy. They will be enabled only after an approved funding plan.' });
       if (!limited(generationAttempts, req, 3, 10 * 60_000)) return json(res, 429, { error: 'Media generation is temporarily limited. Try again later.' });
       try {
         const body = await readJson(req), kind = body.kind === 'video' ? 'video' : 'image';
@@ -404,6 +406,7 @@ const handleRequest = async (req, res) => {
     }
     if (req.method === 'GET' && path === '/api/media/status') {
       if (!AUTH_CONFIGURED || !currentSession) return json(res, 401, { error: 'Sign in to view media generation jobs.' });
+      if (!paidServicesEnabled()) return json(res, 503, { error: 'Media job processing is paused under VEXUSN’s zero-cost launch policy.' });
       try {
         const result = await mediaStatus(url.searchParams.get('job'), currentSession.user.id);
         return json(res, 200, result);
@@ -411,6 +414,7 @@ const handleRequest = async (req, res) => {
     }
     if (req.method === 'POST' && path === '/api/chat') {
       if (!AUTH_CONFIGURED || !currentSession) return json(res, AUTH_CONFIGURED ? 401 : 503, { error: 'Sign in to use VEXUSN AI. Account authentication must be configured before AI requests are accepted.' });
+      if (!paidServicesEnabled()) return json(res, 503, { error: 'AI generation is paused to protect VEXUSN’s zero-cost launch policy. Free workspace tools remain available.' });
       const gatewayToken = aiGatewayToken();
       const textProviders = providerStatus(gatewayToken); if (!['openai', 'claude', 'gemini'].some(name => textProviders[name]?.configured)) return json(res, 503, { error: 'Text AI providers are not configured. Connect Vercel AI Gateway or a server-side provider credential.' });
       if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
@@ -431,6 +435,7 @@ const handleRequest = async (req, res) => {
     }
     if (req.method === 'POST' && path === '/api/generate') {
       if (!AUTH_CONFIGURED || !currentSession) return json(res, AUTH_CONFIGURED ? 401 : 503, { error: 'Sign in to generate client documents. Account authentication must be configured before AI requests are accepted.' });
+      if (!paidServicesEnabled()) return json(res, 503, { error: 'AI document generation is paused to protect VEXUSN’s zero-cost launch policy. You can still use the workspace and its manual templates.' });
       const gatewayToken = aiGatewayToken();
       if (!API_KEY && !gatewayToken) return json(res, 503, { error: 'AI drafting is not configured.' });
       if (!limited(generationAttempts, req, 5, 60_000)) return json(res, 429, { error: 'Drafting limit reached. Try again in a minute.' });
