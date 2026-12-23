@@ -22,6 +22,8 @@ jobs:
           node --check production/store.js
           node --check production/campaigns.js
           node --check production/affiliates.js
+      - name: Run local API smoke and concurrency tests
+        run: node --test tests/vexusn-smoke.test.mjs
       - name: Check storefront assets are served by the production server
         run: |
           grep -q "store.html" production/server.mjs
