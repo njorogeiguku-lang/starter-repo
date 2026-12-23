@@ -9,9 +9,11 @@ process.env.SUPABASE_ANON_KEY = 'public-test-key';
 process.env.SUPABASE_SECRET_KEY = 'sb_secret_test_key';
 process.env.VEXUSN_SESSION_SECRET = 'test-session-secret-with-more-than-thirty-two-characters';
 process.env.VEXUSN_SITE_URL = 'https://vexusn-staging.test';
+process.env.OPENAI_API_KEY = 'test-only-key';
+process.env.VEXUSN_AI_ENABLED = 'false';
 
 const { default: handler } = await import('../api/handler.mjs');
-const { buildSupabaseAdminHeaders } = await import('../server.mjs');
+const { buildSupabaseAdminHeaders, isAiProviderEnabled } = await import('../server.mjs');
 
 function responseRecorder() {
   return {
@@ -118,6 +120,13 @@ test('billing information page contains no retired payment checkout', async () =
   assert.match(res.headers['content-type'], /text\/html/);
   assert.match(res.body, /Payments are being prepared/);
   assert.doesNotMatch(res.body, /Paystack|checkout\.paystack\.com/i);
+});
+
+test('billable AI usage stays disabled unless explicitly opted in', () => {
+  assert.equal(isAiProviderEnabled('false', 'test-only-key'), false);
+  assert.equal(isAiProviderEnabled(undefined, 'test-only-key'), false);
+  assert.equal(isAiProviderEnabled('true', ''), false);
+  assert.equal(isAiProviderEnabled('true', 'test-only-key'), true);
 });
 
 test('modern Supabase secret keys are sent only in the apikey header', () => {
