@@ -74,3 +74,10 @@
 .store-order-lines{padding-left:18px;font-size:10px;line-height:1.7;color:var(--muted)}
 .store-order-total{display:block;font-size:12px;margin:10px 0}
 .store-order-card .secondary-button{font-size:10px}
+
+.stock-editor{display:flex;align-items:center;gap:6px;min-width:0}
+.stock-editor label{font-size:9px;color:var(--muted)}
+.stock-editor input{width:82px;min-width:0;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink);font:inherit;font-size:10px}
+.stock-editor input:focus-visible{outline:2px solid #8a78ed;outline-offset:2px}
+.stock-editor .secondary-button{font-size:9px;padding:7px 9px;white-space:nowrap}
+@media(max-width:760px){.stock-editor{width:100%;flex-wrap:wrap}.stock-editor input{flex:1;width:70px}.stock-editor .secondary-button{flex:0 0 auto}}
