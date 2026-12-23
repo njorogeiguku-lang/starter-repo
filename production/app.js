@@ -220,7 +220,7 @@ async function saveStoreSettings(event) {
   try{
     const response=await fetch('/api/storefront',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayName:document.getElementById('store-name').value,slug:document.getElementById('store-slug').value,description:document.getElementById('store-description').value,logoUrl:document.getElementById('store-logo').value,isActive:document.getElementById('store-active').checked})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save storefront.');
-    feedback.textContent='Storefront settings saved.';
+    feedback.textContent=(result.storefront?.is_active?'Public store: ':'Saved as a draft: ')+location.origin+'/s/'+(result.storefront?.slug||'');
   }catch(error){feedback.textContent=error.message||'Could not save storefront.';}
   finally{button.disabled=false;}
 }
