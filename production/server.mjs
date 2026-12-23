@@ -751,7 +751,9 @@ const server = createServer(async (req, res) => {
         const attempt = attemptResult.ok && Array.isArray(attemptResult.data) ? attemptResult.data[0] : null;
         if (!attempt?.id) return json(res, 409, { error: 'A payment attempt is already being prepared. Refresh before trying again.' });
         try {
-          const callbackUrl = new URL('/api/public/store/pesapal/return', PESAPAL_SITE_URL + '/').toString();
+          const callback = new URL('/api/public/store/pesapal/return', PESAPAL_SITE_URL + '/');
+          callback.searchParams.set('OrderMerchantReference', order.order_number);
+          const callbackUrl = callback.toString();
           const cancellationUrl = new URL('/s/' + encodeURIComponent(storeSlug), PESAPAL_SITE_URL + '/').toString();
           const submitted = await getPesapalClient().submitOrder({
             reference: order.order_number,
