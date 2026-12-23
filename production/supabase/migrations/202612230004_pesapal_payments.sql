@@ -35,7 +35,7 @@ create index if not exists store_payment_attempts_status_updated_idx
 
 alter table public.store_payment_attempts enable row level security;
 revoke all on public.store_payment_attempts from public, anon, authenticated;
-grant all on public.store_payment_attempts to service_role;
+grant select, insert, update, delete on public.store_payment_attempts to service_role;
 
 create or replace function public.apply_vexusn_pesapal_status(
   p_tracking_id uuid,
