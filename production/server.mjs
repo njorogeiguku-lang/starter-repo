@@ -22,8 +22,8 @@ const PESAPAL_ENV = process.env.PESAPAL_ENV || 'sandbox';
 const PESAPAL_CONSUMER_KEY = process.env.PESAPAL_CONSUMER_KEY || '';
 const PESAPAL_CONSUMER_SECRET = process.env.PESAPAL_CONSUMER_SECRET || '';
 const PESAPAL_IPN_ID = process.env.PESAPAL_IPN_ID || '';
-const PESAPAL_SITE_URL = (process.env.VEXUSN_SITE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\\/$/, '');
-const PESAPAL_CONFIGURED = PESAPAL_ENV === 'sandbox' && Boolean(PESAPAL_CONSUMER_KEY && PESAPAL_CONSUMER_SECRET && PESAPAL_IPN_ID && /^https:\\/\\//i.test(PESAPAL_SITE_URL));
+const PESAPAL_SITE_URL = (process.env.VEXUSN_SITE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
+const PESAPAL_CONFIGURED = PESAPAL_ENV === 'sandbox' && Boolean(PESAPAL_CONSUMER_KEY && PESAPAL_CONSUMER_SECRET && PESAPAL_IPN_ID && /^https:\/\//i.test(PESAPAL_SITE_URL));
 const PAYSTACK_PLAN_CODES = { solo: process.env.PAYSTACK_PLAN_CODE_SOLO || '', studio: process.env.PAYSTACK_PLAN_CODE_STUDIO || '', agency: process.env.PAYSTACK_PLAN_CODE_AGENCY || '' };
 const BILLING_CONFIGURED = Boolean(SUPABASE_SERVICE_ROLE_KEY && PAYSTACK_SECRET_KEY && BILLING_SECRET && Object.values(PAYSTACK_PLAN_CODES).every(Boolean));
 const API_KEY = process.env.OPENAI_API_KEY || '';
@@ -715,7 +715,7 @@ const server = createServer(async (req, res) => {
         if (!item || !validId(item.productId) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 100 || seen.has(item.productId)) return json(res, 400, { error: 'Each product must be unique and have a quantity from 1 to 100.' });
         seen.add(item.productId); items.push({ product_id: item.productId, quantity: item.quantity });
       }
-      const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerContact);
+      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerContact);
       const billingAddress = isEmail
         ? { email_address: buyerContact, country_code: 'KE' }
         : { phone_number: buyerContact, country_code: 'KE' };
