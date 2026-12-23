@@ -34,3 +34,11 @@ The configured model is `gpt-6-astra` by default. It can be changed using Render
 
 The previous payment provider has been removed from the application code, billing page, and Render environment blueprint. VEXUSN is preparing a Pesapal sandbox integration. Checkout is disabled: the app does not create payment orders, redirect customers to a provider, or accept payment notifications until the sandbox lifecycle is implemented and verified. Planned test coverage includes order creation, callback validation, server-to-server status verification, duplicate notification handling, amount/currency matching, entitlement updates, and failed-payment recovery. M-Pesa and card methods will only be offered if the merchant account and Pesapal configuration support them.
 
+
+## Vercel preview deployment
+
+The Vercel project uses `production/` as its Root Directory, no framework preset, and Node.js 22. The `api/handler.mjs` serverless entry point delegates to the same request handler used by Render; the rewrite preserves the requested route, while the HTML, CSS, and browser JavaScript are served from this production directory. The server retains its normal HTTP listener when running on Render or locally.
+
+For the VEXUSN preview branch, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and a unique `VEXUSN_SESSION_SECRET` are configured as branch-scoped Preview environment variables. They are not configured for Production. Account endpoints report authentication as required, but a real email-confirmation and password sign-in flow still needs an approved test mailbox and confirmation that Supabase email delivery/SMTP is configured. Add `OPENAI_API_KEY` only in Vercel's encrypted environment settings to enable live AI responses; it is not present in the current preview. Do not add payment credentials: Pesapal checkout remains disabled.
+
+Do not promote the preview to Production until real registration, email confirmation, sign-in, sign-out, private workspace persistence, AI responses, and mobile browser behavior have been tested. Keep the existing Render service unchanged until that checklist passes.
