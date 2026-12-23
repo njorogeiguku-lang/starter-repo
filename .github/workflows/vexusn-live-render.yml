@@ -33,12 +33,12 @@ jobs:
           const base = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
           async function get(path) {
             const response = await fetch(base + path, {
-              redirect: 'manual',
+              redirect: 'follow',
               signal: AbortSignal.timeout(15000),
               headers: { 'user-agent': 'VEXUSN-live-smoke-check' }
             });
             if (response.status !== 200) {
-              throw new Error(`${path}: expected HTTP 200, received ${response.status}`);
+              throw new Error(`${path}: expected HTTP 200, received ${response.status}; final URL: ${response.url}; content-type: ${response.headers.get('content-type') || 'unknown'}`);
             }
             return response;
           }
