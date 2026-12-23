@@ -9,6 +9,7 @@ process.env.SUPABASE_ANON_KEY = 'public-test-key';
 process.env.VEXUSN_SESSION_SECRET = 'test-session-secret-with-more-than-thirty-two-characters';
 
 const { default: handler } = await import('../api/handler.mjs');
+const { buildSupabaseAdminHeaders } = await import('../server.mjs');
 
 function responseRecorder() {
   return {
@@ -99,4 +100,17 @@ test('billing information page contains no retired payment checkout', async () =
   assert.match(res.headers['content-type'], /text\/html/);
   assert.match(res.body, /Payments are being prepared/);
   assert.doesNotMatch(res.body, /Paystack|checkout\.paystack\.com/i);
+});
+
+test('modern Supabase secret keys are sent only in the apikey header', () => {
+  assert.deepEqual(buildSupabaseAdminHeaders('sb_secret_staging', 'legacy-service-role'), {
+    apikey: 'sb_secret_staging'
+  });
+});
+
+test('legacy Supabase service-role keys retain the bearer header fallback', () => {
+  assert.deepEqual(buildSupabaseAdminHeaders('', 'legacy-service-role'), {
+    apikey: 'legacy-service-role',
+    Authorization: 'Bearer legacy-service-role'
+  });
 });
