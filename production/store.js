@@ -11,7 +11,7 @@ function cartQuantity(){return [...cart.values()].reduce((sum,item)=>sum+item.qu
 function updateCartBadge(){document.getElementById('cart-count').textContent=String(cartQuantity());}
 function renderCart(){
  const items=document.getElementById('cart-items'),subtotal=document.getElementById('cart-subtotal');items.replaceChildren();
- if(!cart.size){items.append(textNode('p','Your cart is empty.','cart-empty'));subtotal.textContent=money(0,storeCurrency);updateCartBadge();return;}
+ if(!cart.size){items.append(textNode('p','Your cart is empty.','cart-empty'));subtotal.textContent=money(0,storeCurrency);updateCartBadge();document.getElementById('checkout-submit').disabled=true;return;}
  const totals=new Map();
  for(const item of cart.values()){
   totals.set(item.currency,(totals.get(item.currency)||0)+item.price_minor*item.quantity);
@@ -24,7 +24,7 @@ function renderCart(){
   const remove=textNode('button','Remove','remove-item');remove.type='button';remove.addEventListener('click',()=>{cart.delete(item.id);renderCart();});
   controls.append(minus,count,plus,remove);line.append(info,controls);items.append(line);
  }
- subtotal.textContent=[...totals].map(([currency,minor])=>money(minor,currency)).join(' · ');updateCartBadge();
+ subtotal.textContent=[...totals].map(([currency,minor])=>money(minor,currency)).join(' · ');updateCartBadge();document.getElementById('checkout-submit').disabled=checkoutBusy||!cart.size;
 }
 function changeQuantity(id,delta){const item=cart.get(id);if(!item)return;const next=item.quantity+delta;if(next<1)cart.delete(id);else if(!Number.isInteger(item.inventory_count)||next<=item.inventory_count)item.quantity=next;renderCart();}
 function addToCart(product,button){
