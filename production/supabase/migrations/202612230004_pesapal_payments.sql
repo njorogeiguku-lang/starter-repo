@@ -286,7 +286,10 @@ begin
     select count(*) into v_active_reservations
       from public.store_stock_reservations
       where order_id = v_order.id and status = 'active' and expires_at > now();
-    if v_item_count = 0 or v_active_reservations <> v_item_count then
+    if v_item_count = 0 or v_active_reservations <> v_item_count or exists (
+      select 1 from public.store_stock_reservations
+      where order_id = v_order.id and status = 'active' and product_id is null
+    ) then
       perform public.release_vexusn_store_order_stock(v_order.id);
       update public.store_payment_attempts
         set tracking_id = p_tracking_id, status = 'review',
