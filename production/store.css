@@ -1,0 +1,31 @@
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#090a0d;color:#f4f4f5}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#211b36 0,transparent 50%),#090a0d}
+a{color:inherit;text-decoration:none}
+.store-header{height:70px;border-bottom:1px solid #25262b;display:flex;align-items:center;justify-content:space-between;padding:0 max(22px,calc((100vw - 1120px)/2))}
+.store-brand{font-weight:800;letter-spacing:.1em;font-size:15px}.store-brand span{font-size:9px;color:#a99cff;margin-left:7px;letter-spacing:.16em}
+.store-powered{font-size:11px;color:#92939b}
+.store-main{max-width:1120px;margin:auto;padding:56px 24px 70px}
+.store-hero{display:flex;align-items:center;gap:20px;padding:28px 0 42px;border-bottom:1px solid #25262b}
+.store-logo{width:74px;height:74px;border:1px solid #39334d;border-radius:22px;background:#171421;color:#b2a7ff;display:grid;place-items:center;font-size:34px;overflow:hidden;flex-shrink:0}
+.store-logo img{width:100%;height:100%;object-fit:cover}
+.eyebrow{font-size:9px;letter-spacing:.18em;color:#a99cff;font-weight:800;margin:0 0 9px}
+.store-hero h1{font-size:clamp(27px,5vw,42px);letter-spacing:-.04em;margin:0}
+.store-hero p:last-child{color:#a2a2ad;font-size:13px;line-height:1.6;max-width:620px;margin:10px 0 0}
+.catalogue{padding-top:38px}.catalogue-heading{display:flex;align-items:end;justify-content:space-between;margin-bottom:18px}
+.catalogue-heading h2{font-size:22px;margin:0}.catalogue-heading>span{font-size:11px;color:#92939b}
+.product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px}
+.product-card{overflow:hidden;border:1px solid #292a31;border-radius:15px;background:#111216}
+.product-media{aspect-ratio:4/3;background:linear-gradient(135deg,#17151f,#101116);display:grid;place-items:center;overflow:hidden}
+.product-media img{width:100%;height:100%;object-fit:cover}
+.product-placeholder{font-size:35px;color:#9b8cff}
+.product-details{padding:16px}.product-details h3{font-size:14px;margin:0 0 7px}
+.product-description{font-size:11px;color:#92939b;line-height:1.55;min-height:34px;margin:0 0 12px;white-space:pre-wrap}
+.product-price{display:block;font-size:14px;color:#c2b8ff}
+.stock-label{display:inline-block;font-size:9px;color:#8bcaa1;margin-top:10px}
+.loading-card{grid-column:1/-1;border:1px dashed #34313f;border-radius:12px;padding:32px;text-align:center;color:#a1a1ac;font-size:12px}
+.store-disclaimer{font-size:10px;line-height:1.6;color:#777984;margin-top:24px}
+.store-footer{border-top:1px solid #25262b;padding:22px 24px;text-align:center;font-size:10px;color:#777984}
+.store-footer a{color:#b2a7ff}
+@media(max-width:760px){.store-main{padding:30px 16px 48px}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.product-details{padding:12px}.product-details h3{font-size:12px}.store-hero{align-items:flex-start;gap:14px}.store-logo{width:56px;height:56px;border-radius:16px}.store-header{height:58px;padding:0 16px}}
+@media(max-width:430px){.product-grid{grid-template-columns:1fr}.product-media{aspect-ratio:16/10}.store-powered{font-size:9px}}
