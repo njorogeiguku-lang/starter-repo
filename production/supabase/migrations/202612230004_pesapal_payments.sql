@@ -100,7 +100,7 @@ begin
   end loop;
   return v_released;
 end;
-$;
+$$;
 
 create or replace function public.reserve_vexusn_store_order_stock(p_order_id uuid)
 returns jsonb
