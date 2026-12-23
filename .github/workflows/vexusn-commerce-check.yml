@@ -1,0 +1,31 @@
+name: VEXUSN commerce checks
+
+on:
+  push:
+    branches: [build/commerce-foundation]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check server and browser JavaScript syntax
+        run: |
+          node --check production/server.mjs
+          node --check production/app.js
+          node --check production/store.js
+      - name: Check storefront assets are served by the production server
+        run: |
+          grep -q "store.html" production/server.mjs
+          grep -q "store.js" production/server.mjs
+          grep -q "store.css" production/server.mjs
+      - name: Check commerce migration contains tenant-scoped core tables
+        run: |
+          for table in storefronts products affiliates referral_events store_orders store_order_items affiliate_commissions; do
+            grep -q "create table if not exists public.$table" production/supabase/migrations/202612230001_commerce_foundation.sql
+          done
