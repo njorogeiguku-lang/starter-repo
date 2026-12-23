@@ -72,6 +72,24 @@ test("private workspace and media endpoints fail closed for anonymous visitors",
   assert.equal(status.status, 401);
 });
 
+test("AI chat and document generation reject anonymous requests before provider access", async () => {
+  const chat = await fetch(baseUrl + "/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "hello" }] })
+  });
+  assert.equal(chat.status, 503);
+  assert.match((await chat.json()).error, /sign in|authentication/i);
+
+  const generate = await fetch(baseUrl + "/api/generate", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client: "Test", project: "Test", service: "Test", goal: "Test" })
+  });
+  assert.equal(generate.status, 503);
+  assert.match((await generate.json()).error, /sign in|authentication/i);
+});
+
 test("static file allowlist does not expose environment or package files", async () => {
   for (const path of ["/.env", "/package.json", "/server.mjs", "/api/handler.mjs", "/../../etc/passwd"]) {
     const response = await fetch(baseUrl + path);
