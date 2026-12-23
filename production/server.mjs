@@ -82,9 +82,8 @@ function clearSessionCookie(req, res) {
   const secure = process.env.NODE_ENV === 'production' || req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
   res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`);
 }
-function aiGatewayToken(req) {
-  const header = req.headers['x-vercel-oidc-token'];
-  return process.env.AI_GATEWAY_API_KEY || (typeof header === 'string' ? header : '') || process.env.VERCEL_OIDC_TOKEN || '';
+function aiGatewayToken() {
+  return process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || '';
 }
 function checkOrigin(req) {
   if (process.env.NODE_ENV !== 'production' && !IS_PUBLIC) return true;
@@ -277,8 +276,8 @@ const handleRequest = async (req, res) => {
     if (req.method === 'GET' && ['/account', '/signup'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/auth/callback', '/auth/reset'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') { const token = aiGatewayToken(req), providers = providerStatus(token); const aiAvailable = ['openai', 'claude', 'gemini'].some(name => providers[name]?.configured); const mediaAvailable = Boolean(providers.vexusnMedia?.configured); return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable, mediaAvailable, aiGateway: { configured: Boolean(token), authentication: token ? 'vercel-oidc-or-gateway-key' : 'provider-key' }, providers, billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED }); }
-    if (req.method === 'GET' && path === '/api/ai/providers') return json(res, 200, { providers: providerStatus(aiGatewayToken(req)) });
+    if (req.method === 'GET' && path === '/api/health') { const token = aiGatewayToken(), providers = providerStatus(token); const aiAvailable = ['openai', 'claude', 'gemini'].some(name => providers[name]?.configured); const mediaAvailable = Boolean(providers.vexusnMedia?.configured); return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable, mediaAvailable, aiGateway: { configured: Boolean(token), authentication: token ? 'vercel-oidc-or-gateway-key' : 'provider-key' }, providers, billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED }); }
+    if (req.method === 'GET' && path === '/api/ai/providers') return json(res, 200, { providers: providerStatus(aiGatewayToken()) });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
@@ -411,7 +410,7 @@ const handleRequest = async (req, res) => {
     }
     if (req.method === 'POST' && path === '/api/chat') {
       if (!AUTH_CONFIGURED || !currentSession) return json(res, AUTH_CONFIGURED ? 401 : 503, { error: 'Sign in to use VEXUSN AI. Account authentication must be configured before AI requests are accepted.' });
-      const gatewayToken = aiGatewayToken(req);
+      const gatewayToken = aiGatewayToken();
       const textProviders = providerStatus(gatewayToken); if (!['openai', 'claude', 'gemini'].some(name => textProviders[name]?.configured)) return json(res, 503, { error: 'Text AI providers are not configured. Connect Vercel AI Gateway or a server-side provider credential.' });
       if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
       try {
@@ -431,7 +430,7 @@ const handleRequest = async (req, res) => {
     }
     if (req.method === 'POST' && path === '/api/generate') {
       if (!AUTH_CONFIGURED || !currentSession) return json(res, AUTH_CONFIGURED ? 401 : 503, { error: 'Sign in to generate client documents. Account authentication must be configured before AI requests are accepted.' });
-      const gatewayToken = aiGatewayToken(req);
+      const gatewayToken = aiGatewayToken();
       if (!API_KEY && !gatewayToken) return json(res, 503, { error: 'AI drafting is not configured.' });
       if (!limited(generationAttempts, req, 5, 60_000)) return json(res, 429, { error: 'Drafting limit reached. Try again in a minute.' });
       try { return json(res, 200, { documents: await generateDocuments(validateIntake(await readJson(req)), gatewayToken) }); }
