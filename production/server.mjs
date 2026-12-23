@@ -242,7 +242,8 @@ const server = createServer(async (req, res) => {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
     if (req.method === 'GET' && ['/billing.css', '/billing.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && ['/login', '/login.html', '/signup'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/' }); return res.end(); }
+    if (req.method === 'GET' && ['/login', '/login.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/' }); return res.end(); }
+    if (req.method === 'GET' && ['/account', '/signup'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/auth/callback', '/auth/reset'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: false, aiAvailable: Boolean(API_KEY), billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
