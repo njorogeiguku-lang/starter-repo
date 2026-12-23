@@ -5,17 +5,17 @@ A standalone agency workflow and document automation app, independent from Taxio
 ## Two versions in this folder
 
 - The **local demo** is served by the files at this folder's root. Start it with `npm start`, then open <http://127.0.0.1:4173>. It keeps drafts in the current browser and uses the local invite-only phone mode for same-Wi-Fi access.
-- The **production deployment** is in `production/`. It adds individual email accounts, cloud-backed Supabase storage, encrypted server sessions, tenant-scoped database policies, and audit events. The root `render.yaml` deploys this version.
+- The **production deployment** is in `production/`. It adds individual email accounts, cloud-backed Supabase storage, encrypted server sessions, tenant-scoped database policies, audit events, and a sandbox-only Pesapal storefront payment path.
 
 ## Deploy the production version
 
-Follow [production/README.md](production/README.md). Before launch, connect a private GitHub repository, configure Supabase Auth/Postgres and SMTP, configure Paystack monthly plans and webhooks, enter provider secrets in Render, review the paid always-on plan, and verify account creation, email confirmation, password reset, billing/refunds, cross-account isolation, and mobile layouts.
+Follow [production/README.md](production/README.md). The Vercel project uses `production/` as its Root Directory. Keep testing on the `build/commerce-foundation` Preview branch with the isolated Supabase staging project. Do not enable paid hosting or promote to Production until account creation, email confirmation, password reset, cross-account isolation, Pesapal sandbox checkout and callbacks, and mobile layouts are verified.
 
-The production app is not deployed yet. It needs your GitHub, Supabase, and Render accounts and their project settings. Do not commit `.env.local` or paste API keys into chat.
+The Vercel Preview deployment is configured, but the full customer journey is not yet verified. The staging Pesapal IPN ID and server-only Supabase service-role secret are still required for payment testing. AI provider access is also disabled until API usage costs are approved. Do not commit `.env.local` or paste API keys into chat.
 
 ## Production readiness boundary
 
-This is a production-oriented foundation, not a compliance certification or a fully verified commercial service. Paystack subscriptions and the 30-day card-backed trial are implemented but require an approved merchant account, production plans, private secret configuration, and end-to-end sandbox verification before live use. Team invitations, enterprise SSO, formal privacy/legal documents, and independent security review are still required before handling sensitive client records. Each account gets its own workspace; team sharing is not implemented yet. OpenAI drafting uses `store: false`, which is not a zero-retention guarantee.
+This is a production-oriented foundation, not a compliance certification or a fully verified commercial service. Paystack has been removed. Platform subscription checkout is disabled, and Pesapal storefront checkout remains sandbox-only until the real callback and settlement flow is verified. Team invitations, enterprise SSO, formal privacy/legal documents, and independent security review are still required before handling sensitive client records. Each account gets its own workspace; team sharing is not implemented yet. OpenAI drafting uses `store: false`, which is not a zero-retention guarantee.
 
 See [PRODUCT_PLAN.md](PRODUCT_PLAN.md) for the product and revenue plan.
 
