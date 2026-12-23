@@ -55,7 +55,7 @@ declare
   v_bps integer;
 begin
   if p_tracking_id is null or p_merchant_reference is null
-     or p_status_code not in (0,1,2,3) or p_amount is null
+     or p_status_code is null or p_status_code not in (0,1,2,3) or p_amount is null
      or p_amount <= 0 or p_currency is null or p_currency !~ '^[A-Z]{3}$' then
     raise exception 'Invalid Pesapal payment status payload.';
   end if;
@@ -84,17 +84,21 @@ begin
   if not found then raise exception 'Store order not found.'; end if;
 
   if p_status_code = 0 then
+    if v_attempt.status in ('completed','failed','reversed','review') then
+      return jsonb_build_object('status',v_attempt.status);
+    end if;
     update public.store_payment_attempts
       set tracking_id = p_tracking_id, status = 'pending', updated_at = now()
-      where id = v_attempt.id and status <> 'completed';
+      where id = v_attempt.id;
     return jsonb_build_object('status','pending');
   elsif p_status_code = 2 then
-    if v_attempt.status <> 'completed' then
-      update public.store_payment_attempts
-        set tracking_id = p_tracking_id, status = 'failed', updated_at = now()
-        where id = v_attempt.id;
+    if v_attempt.status in ('completed','reversed','review') then
+      return jsonb_build_object('status',v_attempt.status);
     end if;
-    return jsonb_build_object('status',case when v_attempt.status = 'completed' then 'completed' else 'failed' end);
+    update public.store_payment_attempts
+      set tracking_id = p_tracking_id, status = 'failed', updated_at = now()
+      where id = v_attempt.id;
+    return jsonb_build_object('status','failed');
   elsif p_status_code = 1 then
     if v_attempt.status = 'completed' then
       return jsonb_build_object('status','completed','duplicate',true);
