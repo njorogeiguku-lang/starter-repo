@@ -83,3 +83,28 @@ These are milestones to test, not forecasts.
 - **From 100 to 200:** Develop referrals with agency coaches and fractional operations consultants; add integrations only after repeated customer requests. Improve activation and retention before increasing acquisition spend. Review payback, churn, and support load by tier.
 
 Measure time from brief to proposal, number of revision cycles, onboarding completion, weekly active agencies, paid conversion, gross retention, and support effort. Do not claim “saves 5+ hours a week” until customer measurement supports that statement.
+
+## Commerce expansion — implementation status (23 December 2026)
+
+The commerce work is being developed separately from the existing agency workspace so the original client-intake, document, workflow, account, and billing paths remain intact.
+
+### Implemented in the commerce development branch
+
+- Workspace-scoped storefront settings and product catalogue tables, protected by Supabase row-level security.
+- Authenticated APIs for saving a storefront and creating, editing, publishing, and deleting products.
+- A responsive seller workspace for store settings and catalogue management.
+- A public catalogue page at `/s/{store-slug}`, showing published products and HTTPS-hosted product images.
+- An AI product-listing agent that turns seller notes into a product name, URL slug, and description, then saves a draft product. Sellers provide the price and stock; AI does not invent those values.
+- Database foundations for orders, order items, affiliate profiles, referral events, and commission records.
+- A dedicated GitHub Actions workflow that checks JavaScript syntax, served storefront assets, and the commerce schema tables.
+
+### Not yet implemented or verified
+
+- The new Supabase migration has not yet been applied to a staging or production database.
+- Public catalogue is browse-only; cart, checkout, payment confirmation, refunds, and order fulfilment are not active.
+- Affiliate enrollment UI, referral conversion attribution, commission approval, and payouts are not active.
+- Marketing campaign creation, image/video generation, publishing integrations, and campaign analytics are not active.
+- The AI listing agent is one bounded task agent, not a general autonomous agent platform.
+- Production deployment, live database integration, and end-to-end tests remain pending.
+
+Do not advertise checkout, affiliate payouts, campaign publishing, or a fully autonomous agent suite until those paths have been implemented and verified. Apply the migration to a non-production staging database first, then test workspace isolation, product lifecycle, public visibility, and failure handling before merging or deploying.
