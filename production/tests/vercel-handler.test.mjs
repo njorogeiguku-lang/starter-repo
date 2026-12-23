@@ -49,6 +49,7 @@ test('Vercel adapter restores the original API path and preserves query paramete
   assert.equal(body.ok, true);
   assert.equal(body.authRequired, true);
   assert.equal(body.aiAvailable, false);
+  assert.equal(body.payments, 'not-configured');
   assert.equal(res.headers['cache-control'], 'no-store');
   assert.match(res.headers['content-security-policy'], /default-src 'self'/);
 });
