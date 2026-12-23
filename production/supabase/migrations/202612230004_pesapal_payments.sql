@@ -68,31 +68,39 @@ language plpgsql
 set search_path = public, pg_temp
 as $$
 declare
+  v_candidate record;
   v_reservation record;
   v_released integer := 0;
 begin
-  for v_reservation in
-    select id, workspace_id, product_id, quantity, inventory_tracked
+  for v_candidate in
+    select id, order_id
     from public.store_stock_reservations
     where status = 'active' and expires_at <= now()
-    order by product_id
-    for update skip locked
+    order by order_id, product_id
   loop
-    if v_reservation.inventory_tracked and v_reservation.product_id is not null then
-      update public.products
-        set inventory_count = inventory_count + v_reservation.quantity, updated_at = now()
-        where id = v_reservation.product_id
-          and workspace_id = v_reservation.workspace_id
-          and inventory_count is not null;
+    perform 1 from public.store_orders where id = v_candidate.order_id for update;
+    select id, workspace_id, product_id, quantity, inventory_tracked
+      into v_reservation
+      from public.store_stock_reservations
+      where id = v_candidate.id and status = 'active' and expires_at <= now()
+      for update;
+    if found then
+      if v_reservation.inventory_tracked and v_reservation.product_id is not null then
+        update public.products
+          set inventory_count = inventory_count + v_reservation.quantity, updated_at = now()
+          where id = v_reservation.product_id
+            and workspace_id = v_reservation.workspace_id
+            and inventory_count is not null;
+      end if;
+      update public.store_stock_reservations
+        set status = 'expired', updated_at = now()
+        where id = v_reservation.id;
+      v_released := v_released + 1;
     end if;
-    update public.store_stock_reservations
-      set status = 'expired', updated_at = now()
-      where id = v_reservation.id;
-    v_released := v_released + 1;
   end loop;
   return v_released;
 end;
-$$;
+$;
 
 create or replace function public.reserve_vexusn_store_order_stock(p_order_id uuid)
 returns jsonb
@@ -169,6 +177,8 @@ declare
   v_released integer := 0;
 begin
   if p_order_id is null then raise exception 'Order ID is required.'; end if;
+  perform 1 from public.store_orders where id = p_order_id for update;
+  if not found then raise exception 'Store order not found.'; end if;
   for v_reservation in
     select id, workspace_id, product_id, quantity, inventory_tracked
     from public.store_stock_reservations
