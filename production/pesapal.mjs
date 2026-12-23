@@ -62,6 +62,7 @@ export function createPesapalClient({
 
   let cachedToken = '';
   let tokenExpiresAt = 0;
+  let tokenPromise = null;
 
   async function request(path, { method = 'GET', token, body, query } = {}) {
     const url = new URL(baseUrl + path);
@@ -91,16 +92,21 @@ export function createPesapalClient({
 
   async function getToken() {
     if (cachedToken && tokenExpiresAt > now() + 30_000) return cachedToken;
-    const data = await request(TOKEN_PATH, {
-      method: 'POST',
-      body: { consumer_key: consumerKey, consumer_secret: consumerSecret }
-    });
-    if (typeof data.token !== 'string' || !data.token || !Number.isFinite(Date.parse(data.expiryDate))) {
-      throw Object.assign(new Error('Pesapal returned an invalid sandbox token.'), { code: 'PESAPAL_BAD_RESPONSE' });
-    }
-    cachedToken = data.token;
-    tokenExpiresAt = Date.parse(data.expiryDate);
-    return cachedToken;
+    if (tokenPromise) return tokenPromise;
+    tokenPromise = (async () => {
+      const data = await request(TOKEN_PATH, {
+        method: 'POST',
+        body: { consumer_key: consumerKey, consumer_secret: consumerSecret }
+      });
+      if (typeof data.token !== 'string' || !data.token || !Number.isFinite(Date.parse(data.expiryDate))) {
+        throw Object.assign(new Error('Pesapal returned an invalid sandbox token.'), { code: 'PESAPAL_BAD_RESPONSE' });
+      }
+      cachedToken = data.token;
+      tokenExpiresAt = Date.parse(data.expiryDate);
+      return cachedToken;
+    })();
+    try { return await tokenPromise; }
+    finally { tokenPromise = null; }
   }
 
   return Object.freeze({
