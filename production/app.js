@@ -251,11 +251,10 @@ async function initializeApp(){
   const shell=document.querySelector('.app-shell');
   const response=await fetch('/api/session',{credentials:'same-origin'});
   if(!response.ok)throw new Error('Could not check your sign-in. Refresh the page to try again.');
-  const session=await response.json();cloudEnabled=Boolean(session.authRequired);
+  const session=await response.json();cloudEnabled=Boolean(session.authRequired&&session.authenticated);
   document.getElementById('share-app').classList.toggle('hidden',!cloudEnabled);
   document.getElementById('billing-link').classList.toggle('hidden',!cloudEnabled);
   if(cloudEnabled){
-    if(!session.authenticated){location.replace('/login');return;}
     const billingResponse=await fetch('/api/billing/status',{credentials:'same-origin'});
     const billing=await billingResponse.json().catch(()=>({}));
     if(billing.required&&!billing.entitled){location.replace('/billing');return;}
