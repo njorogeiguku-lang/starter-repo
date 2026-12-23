@@ -42,3 +42,16 @@ The Vercel project uses `production/` as its Root Directory, no framework preset
 For the VEXUSN preview branch, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and a unique `VEXUSN_SESSION_SECRET` are configured as branch-scoped Preview environment variables. They are not configured for Production. Account endpoints report authentication as required, but a real email-confirmation and password sign-in flow still needs an approved test mailbox and confirmation that Supabase email delivery/SMTP is configured. Add `OPENAI_API_KEY` only in Vercel's encrypted environment settings to enable live AI responses; it is not present in the current preview. Do not add payment credentials: Pesapal checkout remains disabled.
 
 Do not promote the preview to Production until real registration, email confirmation, sign-in, sign-out, private workspace persistence, AI responses, and mobile browser behavior have been tested. Keep the existing Render service unchanged until that checklist passes.
+
+## Multi-model AI and creative media
+
+VEXUSN provides one chat and Project Builder interface with server-side provider routing. Configure these encrypted Vercel environment variables to enable providers:
+
+- `OPENAI_API_KEY` and optional `OPENAI_MODEL` (defaults to `gpt-6.3-astra`).
+- `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` to enable Claude.
+- `GEMINI_API_KEY` and optional `GEMINI_MODEL` (defaults to `gemini-3.8-flash`).
+- `HIGGSFIELD_API_KEY` to enable image/video generation. Optional `HIGGSFIELD_IMAGE_MODEL_PATH` and `HIGGSFIELD_VIDEO_MODEL_PATH` select documented catalog endpoints.
+
+The browser only receives provider availability and model labels; API credentials remain server-side. The model selector supports Auto, ChatGPT/OpenAI, Claude and Gemini. Auto chooses the first configured text provider in that order; it does not blend or compare answers. Higgsfield generation is asynchronous and uses signed, user-bound job tokens. Media generation requires an authenticated account and can consume paid provider balance. Test with a low-cost prompt and review the provider's current pricing before enabling it for users. Provider keys must never be pasted into chat or committed to Git.
+
+Current limitation: this is provider routing, not a claim that the models have identical capabilities. External publishing, affiliate payouts and unattended agent actions still require separate integrations and explicit approval controls.
