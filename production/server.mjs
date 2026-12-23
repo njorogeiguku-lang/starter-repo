@@ -303,7 +303,19 @@ const server = createServer(async (req, res) => {
       clearSessionCookie(req, res);
       return json(res, 200, { signedOut: true });
     }
-    if (req.method === 'GET' && path === '/api/session') return json(res, 200, { authRequired: false, authenticated: false, mode: 'public-demo' });
+    if (req.method === 'GET' && path === '/api/session') {
+      if (!AUTH_CONFIGURED) return json(res, 200, { authRequired: false, authenticated: false, mode: 'public-demo' });
+      const session = await authenticated(req, res);
+      return json(res, 200, {
+        authRequired: true,
+        authenticated: Boolean(session),
+        user: session ? {
+          id: session.user.id,
+          email: session.user.email,
+          workspaceName: session.user.user_metadata?.workspace_name || ''
+        } : null
+      });
+    }
 
     if (req.method === 'GET' && path === '/api/billing/status') {
       if (!AUTH_CONFIGURED) return json(res, 200, { provider: BILLING_PROVIDER, configured: false, required: false, entitled: true, subscription: null });
