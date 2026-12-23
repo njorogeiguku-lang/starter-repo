@@ -8,8 +8,19 @@ const GATEWAY_MODELS = {
 };
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || "";
-const HF_IMAGE_PATH = process.env.HIGGSFIELD_IMAGE_MODEL_PATH || "higgsfield-ai/soul/v2/standard";
-const HF_VIDEO_PATH = process.env.HIGGSFIELD_VIDEO_MODEL_PATH || "bytedance/seedance-2.0/text-to-video";
+const VEXUSN_IMAGE_MODEL = process.env.VEXUSN_IMAGE_MODEL || "Qwen/Qwen-Image";
+const VEXUSN_VIDEO_MODEL = process.env.VEXUSN_VIDEO_MODEL || "Wan-AI/Wan2.2-TI2V-5B-Diffusers";
+
+function mediaServiceConfig() {
+  const rawUrl = process.env.VEXUSN_GENERATION_API_URL || "";
+  const token = process.env.VEXUSN_GENERATION_API_TOKEN || "";
+  if (!rawUrl || !token) return null;
+  try {
+    const base = new URL(rawUrl);
+    if (!["https:", ...(process.env.NODE_ENV === "production" ? [] : ["http:"])].includes(base.protocol)) return null;
+    return { base, token };
+  } catch { return null; }
+}
 
 function gatewayAuthToken(requestToken = "") {
   return process.env.AI_GATEWAY_API_KEY || requestToken || process.env.VERCEL_OIDC_TOKEN || "";
@@ -21,7 +32,7 @@ export function providerStatus(requestToken = "") {
     openai: { configured: gateway || Boolean(process.env.OPENAI_API_KEY), model: gateway ? GATEWAY_MODELS.openai : OPENAI_MODEL, via: gateway ? "vercel-ai-gateway" : "direct" },
     claude: { configured: gateway || Boolean(process.env.ANTHROPIC_API_KEY && ANTHROPIC_MODEL), needsModel: !gateway && Boolean(process.env.ANTHROPIC_API_KEY && !ANTHROPIC_MODEL), model: gateway ? GATEWAY_MODELS.claude : ANTHROPIC_MODEL || null, via: gateway ? "vercel-ai-gateway" : "direct" },
     gemini: { configured: gateway || Boolean(process.env.GEMINI_API_KEY), model: gateway ? GATEWAY_MODELS.gemini : GEMINI_MODEL, via: gateway ? "vercel-ai-gateway" : "direct" },
-    higgsfield: { configured: Boolean(process.env.HIGGSFIELD_API_KEY_ID && process.env.HIGGSFIELD_API_KEY_SECRET), imageModel: HF_IMAGE_PATH, videoModel: HF_VIDEO_PATH }
+    vexusnMedia: { configured: Boolean(mediaServiceConfig()), imageModel: VEXUSN_IMAGE_MODEL, videoModel: VEXUSN_VIDEO_MODEL, via: "self-hosted-diffusers" }
   };
 }
 function providerError(status, data, name) {
@@ -132,30 +143,61 @@ function readJob(token, ownerId) {
   } catch { return null; }
 }
 export async function startMedia(prompt, kind, ownerId) {
-  const keyId = process.env.HIGGSFIELD_API_KEY_ID;
-  const keySecret = process.env.HIGGSFIELD_API_KEY_SECRET;
-  if (!keyId || !keySecret) throw Object.assign(new Error("Image and video generation are not connected. Configure the Higgsfield API key ID and secret in server-side settings."), { status: 503 });
-  if (!["image", "video"].includes(kind) || typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) throw Object.assign(new Error("Enter a prompt up to 4,000 characters and choose image or video."), { status: 400 });
-  const modelPath = kind === "image" ? HF_IMAGE_PATH : HF_VIDEO_PATH;
-  const body = kind === "image" ? { prompt: prompt.trim() } : { prompt: prompt.trim(), resolution: "720p", duration: 5, aspect_ratio: "16:9", generate_audio: true };
-  const result = await requestJson("https://api.higgsfield.ai/" + modelPath.replace(/^\/+/, ""), {
-    method: "POST", headers: { Authorization: `Key ${keyId}:${keySecret}`, "Content-Type": "application/json", "Idempotency-Key": randomUUID() }, body: JSON.stringify(body)
+  const service = mediaServiceConfig();
+  if (!service) throw Object.assign(new Error("VEXUSN Media Engine is not connected yet. Its private GPU worker must be configured on the server."), { status: 503 });
+  if (!["image", "video"].includes(kind) || typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) {
+    throw Object.assign(new Error("Enter a prompt up to 4,000 characters and choose image or video."), { status: 400 });
+  }
+  const model = kind === "image" ? VEXUSN_IMAGE_MODEL : VEXUSN_VIDEO_MODEL;
+  const task = kind === "image" ? "text-to-image" : "text-to-video";
+  const result = await requestJson(new URL("/v1/generations", service.base).toString(), {
+    method: "POST",
+    headers: { Authorization: "Bearer " + service.token, "Content-Type": "application/json", "Idempotency-Key": randomUUID() },
+    body: JSON.stringify({ task, prompt: prompt.trim(), model })
   }, 30000);
-  if (!result.response.ok || !result.data.request_id) throw providerError(result.response.status, result.data, "Higgsfield");
-  return { job: signJob({ requestId: result.data.request_id, owner: ownerId, kind, expiresAt: Date.now() + 6 * 60 * 60 * 1000 }), status: result.data.status || "queued", provider: "higgsfield", kind };
+  if (!result.response.ok) throw providerError(result.response.status, result.data, "VEXUSN Media Engine");
+  const requestId = result.data.id || result.data.job_id;
+  if (typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{8,128}$/.test(requestId)) {
+    throw Object.assign(new Error("VEXUSN Media Engine returned an invalid job identifier."), { status: 502 });
+  }
+  return {
+    job: signJob({ requestId, owner: ownerId, kind, expiresAt: Date.now() + 6 * 60 * 60 * 1000 }),
+    status: result.data.status || "queued",
+    provider: "vexusn",
+    kind,
+    model
+  };
 }
 export async function mediaStatus(token, ownerId) {
   const job = readJob(token, ownerId);
   if (!job) throw Object.assign(new Error("This media job is invalid or has expired. Start a new generation."), { status: 403 });
-  const keyId = process.env.HIGGSFIELD_API_KEY_ID;
-  const keySecret = process.env.HIGGSFIELD_API_KEY_SECRET;
-  if (!keyId || !keySecret) throw Object.assign(new Error("Image and video generation are not connected."), { status: 503 });
-  const result = await requestJson("https://api.higgsfield.ai/requests/" + encodeURIComponent(job.requestId) + "/status", {
-    method: "GET", headers: { Authorization: `Key ${keyId}:${keySecret}` }
+  const service = mediaServiceConfig();
+  if (!service) throw Object.assign(new Error("VEXUSN Media Engine is not connected yet."), { status: 503 });
+  const result = await requestJson(new URL("/v1/generations/" + encodeURIComponent(job.requestId), service.base).toString(), {
+    method: "GET", headers: { Authorization: "Bearer " + service.token }
   }, 20000);
-  if (!result.response.ok) throw providerError(result.response.status, result.data, "Higgsfield");
+  if (!result.response.ok) throw providerError(result.response.status, result.data, "VEXUSN Media Engine");
   const status = String(result.data.status || "processing").toLowerCase();
-  const images = (result.data.images || []).map(item => item?.url).filter(url => typeof url === "string" && url.startsWith("https://"));
-  const video = typeof result.data.video?.url === "string" && result.data.video.url.startsWith("https://") ? result.data.video.url : null;
-  return { status, kind: job.kind, images, video, error: ["failed", "nsfw", "canceled"].includes(status) ? "Generation did not complete. Review the prompt and try again." : null };
+  const assetOrigin = service.base.origin;
+  const safeAssetUrl = value => {
+    if (typeof value !== "string") return null;
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "https:" && parsed.origin === assetOrigin ? parsed.toString() : null;
+    } catch { return null; }
+  };
+  const images = (Array.isArray(result.data.images) ? result.data.images : [])
+    .map(item => safeAssetUrl(typeof item === "string" ? item : item?.url)).filter(Boolean);
+  const videoValue = typeof result.data.video === "string" ? result.data.video : result.data.video?.url;
+  const video = safeAssetUrl(videoValue);
+  return {
+    status,
+    kind: job.kind,
+    images,
+    video,
+    model: job.kind === "image" ? VEXUSN_IMAGE_MODEL : VEXUSN_VIDEO_MODEL,
+    error: ["failed", "canceled", "cancelled"].includes(status)
+      ? "Generation did not complete. Review the prompt and try again."
+      : null
+  };
 }
