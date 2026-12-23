@@ -63,7 +63,7 @@ begin
   end loop;
 
   if v_count < 1 or v_subtotal < 1 then raise exception 'Order total is invalid.'; end if;
-  v_order_number := 'VX-' || to_char(clock_timestamp(),'YYMMDD') || '-' || upper(substr(encode(gen_random_bytes(5),'hex'),1,8));
+  v_order_number := 'VX-' || to_char(clock_timestamp(),'YYMMDD') || '-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,8));
   insert into public.store_orders (
     workspace_id, order_number, status, currency, subtotal_minor, total_minor,
     payment_provider, buyer_label, buyer_contact
