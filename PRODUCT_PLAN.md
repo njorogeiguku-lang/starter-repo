@@ -29,7 +29,7 @@ An illustrative path is 20 Solo + 25 Studio + 5 Agency customers at 50 payers ($
 3. **An editable document library:** Save drafts locally, search and filter them, and export an HTML copy. Future hosted version should add version history, approval, and DOCX/PDF export.
 4. **A real onboarding tracker:** Mark intake, proposal review, brief sharing, and kickoff readiness complete; preserve progress between visits.
 
-The production folder adds email accounts and Supabase-backed workspaces. Paystack has been removed from the production app. Pesapal sandbox checkout is the planned replacement but is not implemented yet; all payment actions remain disabled until sandbox verification passes. The pricing and revenue targets below remain hypotheses, not evidence of product-market fit.
+The production folder adds email accounts and Supabase-backed workspaces. the previous payment provider has been removed from the production app. Pesapal sandbox checkout is the planned replacement but is not implemented yet; all payment actions remain disabled until sandbox verification passes. The pricing and revenue targets below remain hypotheses, not evidence of product-market fit.
 
 ## Coverage against the original brief
 
@@ -39,7 +39,7 @@ The production folder adds email accounts and Supabase-backed workspaces. Paysta
 | Three-step onboarding, themes, and visible progress | Implemented in the local MVP. |
 | Save at least five hours per week | Not claimed or measured; validate with pilots before using this promise. |
 | AI-generated agency documents | Implemented behind the local server, subject to network access, API access, and API usage charges. The live generation smoke test could not complete in this execution environment. |
-| 30-day card-backed trial | Paystack has been removed. Pesapal sandbox integration, callback verification, and subscription/payment reconciliation remain outstanding. |
+| 30-day card-backed trial | the previous payment provider has been removed. Pesapal sandbox integration, callback verification, and subscription/payment reconciliation remain outstanding. |
 | TLS 1.3, AES-256 managed storage, OAuth/SAML, RBAC, durable audit logs | Production architecture requirements only; not implemented in this local single-user app. |
 | GDPR/HIPAA compliance and zero data retention | Not established. Provider terms, organization settings, legal applicability, and independent controls require verification. `store: false` is requested for Responses API calls, but is not a zero-retention guarantee. |
 | Acquisition of the first 50/100/200 customers | Three experiment phases are described below; no customers have been acquired through this prototype. |
