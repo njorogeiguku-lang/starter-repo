@@ -425,8 +425,8 @@ const server = createServer(async (req, res) => {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
     if (req.method === 'GET' && ['/billing.css', '/billing.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && ['/login', '/login.html', '/auth/callback', '/auth/reset'].includes(path)) {
-      if (AUTH_CONFIGURED && path === '/login') { const session = await authenticated(req, res); if (session) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/' }); return res.end(); } }
+    if (req.method === 'GET' && ['/login', '/login.html', '/signup', '/auth/callback', '/auth/reset'].includes(path)) {
+      if (AUTH_CONFIGURED && (path === '/login' || path === '/signup')) { const session = await authenticated(req, res); if (session) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/' }); return res.end(); } }
       return sendFile(res, 'login.html');
     }
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
