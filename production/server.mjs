@@ -403,7 +403,7 @@ const handleRequest = async (req, res) => {
       } catch (error) { return json(res, error.status || 502, { error: error.status ? error.message : 'Could not check media generation.' }); }
     }
     if (req.method === 'POST' && path === '/api/chat') {
-      if (!Object.values(providerStatus()).some(item => item.configured)) return json(res, 503, { error: 'No AI provider is configured. Add an OpenAI, Claude, or Gemini API key in Vercel settings.' });
+      if (!Object.values(providerStatus()).some(item => item.configured)) return json(res, 503, { error: 'AI providers are not configured. Add an OpenAI, Claude, or Gemini API key in Vercel settings.' });
       if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
       try {
         const body = await readJson(req);
