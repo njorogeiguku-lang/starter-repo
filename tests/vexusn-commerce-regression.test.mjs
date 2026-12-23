@@ -22,3 +22,18 @@ test('inventory controls and server validation are wired together', async () => 
   assert.match(server, /body\.inventoryCount !== undefined/);
   assert.match(server, /Number\.isSafeInteger\(body\.inventoryCount\)/);
 });
+
+test('public storefront order requests are rate-limited and server-priced', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const server = await readFile('production/server.mjs', 'utf8');
+  const migration = await readFile('production/supabase/migrations/202612230003_store_orders.sql', 'utf8');
+  const storefront = await readFile('production/store.js', 'utf8');
+  assert.match(server, /path === '\/api\/public\/store\/checkout'/);
+  assert.match(server, /limited\(publicCheckoutAttempts, req, 5, 60_000\)/);
+  assert.match(server, /p_checkout_request_id: requestId/);
+  assert.match(server, /p_affiliate_id: affiliateId/);
+  assert.match(migration, /pg_advisory_xact_lock\(hashtextextended\(p_checkout_request_id::text, 0\)\)/);
+  assert.match(migration, /create unique index if not exists store_orders_checkout_request_unique/);
+  assert.match(storefront, /items:\[\.\.\.cart\.values\(\)\]/);
+  assert.match(storefront, /No payment has been collected/);
+});
