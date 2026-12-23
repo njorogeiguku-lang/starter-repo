@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { createHash, createHmac, createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,23 +14,17 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const SESSION_SECRET = process.env.VEXUSN_SESSION_SECRET || '';
-const BILLING_SECRET = process.env.VEXUSN_BILLING_SECRET || '';
 const AUTH_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && SESSION_SECRET);
-const BILLING_REQUIRED = process.env.BILLING_REQUIRED === 'true';
-const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
 const PESAPAL_ENV = process.env.PESAPAL_ENV || 'sandbox';
 const PESAPAL_CONSUMER_KEY = process.env.PESAPAL_CONSUMER_KEY || '';
 const PESAPAL_CONSUMER_SECRET = process.env.PESAPAL_CONSUMER_SECRET || '';
 const PESAPAL_IPN_ID = process.env.PESAPAL_IPN_ID || '';
 const PESAPAL_SITE_URL = (process.env.VEXUSN_SITE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
 const PESAPAL_CONFIGURED = PESAPAL_ENV === 'sandbox' && Boolean(PESAPAL_CONSUMER_KEY && PESAPAL_CONSUMER_SECRET && PESAPAL_IPN_ID && /^https:\/\//i.test(PESAPAL_SITE_URL));
-const PAYSTACK_PLAN_CODES = { solo: process.env.PAYSTACK_PLAN_CODE_SOLO || '', studio: process.env.PAYSTACK_PLAN_CODE_STUDIO || '', agency: process.env.PAYSTACK_PLAN_CODE_AGENCY || '' };
-const BILLING_CONFIGURED = Boolean(SUPABASE_SERVICE_ROLE_KEY && PAYSTACK_SECRET_KEY && BILLING_SECRET && Object.values(PAYSTACK_PLAN_CODES).every(Boolean));
 const API_KEY = process.env.OPENAI_API_KEY || '';
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-astra';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
-const BILLING_KEY = BILLING_SECRET ? createHash('sha256').update(BILLING_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
 const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css']);
 const authAttempts = new Map();
@@ -44,7 +38,6 @@ const pesapalNoticeAttempts = new Map();
 if (IS_PUBLIC && !AUTH_CONFIGURED) throw new Error('Refusing public startup: configure Supabase Auth and VEXUSN_SESSION_SECRET first.');
 if (AUTH_CONFIGURED && SESSION_SECRET.length < 32) throw new Error('VEXUSN_SESSION_SECRET must contain at least 32 characters.');
 if (IS_PUBLIC && !SUPABASE_URL.startsWith('https://')) throw new Error('Refusing public startup: SUPABASE_URL must use HTTPS.');
-if (IS_PUBLIC && BILLING_REQUIRED && (!BILLING_CONFIGURED || !AUTH_CONFIGURED || !BILLING_KEY)) throw new Error('Refusing public startup: complete Supabase billing and Paystack production configuration first.');
 
 const documentSchema = {
   type: 'object', additionalProperties: false,
@@ -83,21 +76,6 @@ function unseal(value) {
     const data = Buffer.from(value, 'base64url');
     if (data.length < 29) return null;
     const decipher = createDecipheriv('aes-256-gcm', SESSION_KEY, data.subarray(0, 12));
-    decipher.setAuthTag(data.subarray(12, 28));
-    return JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'));
-  } catch { return null; }
-}
-function sealBilling(value) {
-  if (!BILLING_KEY) throw new Error('Billing encryption is not configured.');
-  const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', BILLING_KEY, iv);
-  const encrypted = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url');
-}
-function unsealBilling(value) {
-  if (!BILLING_KEY || !value || value.length > 4096) return null;
-  try {
-    const data = Buffer.from(value, 'base64url'); if (data.length < 29) return null;
-    const decipher = createDecipheriv('aes-256-gcm', BILLING_KEY, data.subarray(0, 12));
     decipher.setAuthTag(data.subarray(12, 28));
     return JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'));
   } catch { return null; }
@@ -171,7 +149,7 @@ async function supabaseRest(path, session, { method = 'GET', body, prefer } = {}
   } finally { clearTimeout(timer); }
 }
 async function supabaseAdminRest(path, { method = 'GET', body, prefer } = {}) {
-  if (!SUPABASE_SERVICE_ROLE_KEY) throw new Error('Billing storage is not configured.');
+  if (!SUPABASE_SERVICE_ROLE_KEY) throw new Error('Privileged database operations are not configured.');
   const headers = { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (prefer) headers.Prefer = prefer;
@@ -182,40 +160,6 @@ async function supabaseAdminRest(path, { method = 'GET', body, prefer } = {}) {
     try { data = text ? JSON.parse(text) : null; } catch {}
     return { ok: result.ok, status: result.status, data };
   } finally { clearTimeout(timer); }
-}
-async function paystackRequest(path, { method = 'GET', body } = {}) {
-  if (!PAYSTACK_SECRET_KEY) throw new Error('Paystack is not configured.');
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 20_000);
-  try {
-    const result = await fetch(`https://api.paystack.co/${path}`, { method, headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal });
-    const data = await result.json().catch(() => ({}));
-    return { ok: result.ok && data.status === true, status: result.status, data };
-  } finally { clearTimeout(timer); }
-}
-async function getBillingSubscription(userId) {
-  if (!SUPABASE_SERVICE_ROLE_KEY) return null;
-  const result = await supabaseAdminRest(`billing_subscriptions?select=tier,status,amount,currency,trial_started_at,trial_ends_at,current_period_end,provider_subscription_code,provider_email_token_ciphertext,checkout_reference,payment_method,auto_renew&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
-  if (!result.ok || !Array.isArray(result.data)) throw new Error('Billing status is temporarily unavailable.');
-  return result.data[0] || null;
-}
-function billingEntitlement(subscription) {
-  if (!subscription) return false;
-  const now = Date.now();
-  if (subscription.status === 'trialing') return Date.parse(subscription.trial_ends_at) > now;
-  if (subscription.status === 'active' || subscription.status === 'non_renewing') return Date.parse(subscription.current_period_end || '') > now;
-  return false;
-}
-async function getPaystackPlan(tier) {
-  const planCode = PAYSTACK_PLAN_CODES[tier];
-  if (!planCode) return null;
-  const result = await paystackRequest(`plan/${encodeURIComponent(planCode)}`);
-  const plan = result.data?.data;
-  if (!result.ok || !plan || plan.interval !== 'monthly' || !Number.isSafeInteger(Number(plan.amount)) || Number(plan.amount) <= 0 || plan.currency !== 'KES') throw new Error('A configured Paystack plan is unavailable, not monthly, or is not priced in KES.');
-  return { code: planCode, name: String(plan.name || tier), amount: Number(plan.amount), currency: plan.currency };
-}
-async function patchBillingCheckout(reference, patch) {
-  const result = await supabaseAdminRest(`billing_checkouts?reference=eq.${encodeURIComponent(reference)}`, { method: 'PATCH', body: { ...patch, updated_at: new Date().toISOString() }, prefer: 'return=minimal' });
-  if (!result.ok) throw new Error('Could not update the billing record.');
 }
 function normalizedSession(data) {
   if (!data?.access_token || !data?.refresh_token || !data?.user?.id) return null;
@@ -261,8 +205,6 @@ function toIso(value) {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? new Date(number).toISOString() : new Date().toISOString();
 }
-function addCalendarDays(value, days) { const date = new Date(value); date.setUTCDate(date.getUTCDate() + days); return date.toISOString(); }
-function subscriptionExpiry(subscription) { return subscription?.status === 'trialing' ? subscription.trial_ends_at : subscription?.current_period_end; }
 function validId(value) { return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
 function boundedString(value, max) { return typeof value === 'string' && value.length <= max ? value : ''; }
 function validateState(payload, workspaceId, userId) {
@@ -316,120 +258,6 @@ async function sendFile(res, file) {
   responseHeaders(res, type); res.writeHead(200); res.end(content);
 }
 
-async function handleBillingWebhook(req, res) {
-  if (!PAYSTACK_SECRET_KEY || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Billing webhook is not configured.' });
-  const chunks = []; let length = 0;
-  for await (const chunk of req) { length += chunk.length; if (length > 1_000_000) return json(res, 413, { error: 'Webhook is too large.' }); chunks.push(chunk); }
-  const rawBody = Buffer.concat(chunks), provided = req.headers['x-paystack-signature'];
-  const digest = createHmac('sha512', PAYSTACK_SECRET_KEY).update(rawBody).digest('hex');
-  if (typeof provided !== 'string' || !/^[a-f0-9]{128}$/i.test(provided) || !timingSafeEqual(Buffer.from(provided, 'hex'), Buffer.from(digest, 'hex'))) return json(res, 401, { error: 'Invalid webhook signature.' });
-  let event; try { event = JSON.parse(rawBody.toString('utf8')); } catch { return json(res, 400, { error: 'Invalid webhook body.' }); }
-  const data = event?.data || {}, subscription = data.subscription || {}, code = subscription.subscription_code || data.subscription_code;
-  if (typeof code === 'string' && code.length <= 100) {
-    let patch = null;
-    if (event.event === 'subscription.disable') patch = { status: data.status === 'complete' ? 'completed' : 'cancelled' };
-    else if (event.event === 'subscription.not_renew') patch = { status: 'non_renewing', current_period_end: subscription.next_payment_date || null };
-    else if (event.event === 'invoice.payment_failed') patch = { status: 'past_due' };
-    else if (event.event === 'charge.success' && subscription.subscription_code) patch = { status: 'active', current_period_end: subscription.next_payment_date || null };
-    else if (event.event === 'invoice.update') patch = data.paid === true || data.status === 'success' ? { status: 'active', current_period_end: data.period_end || null } : { status: 'past_due' };
-    if (patch) {
-      const updated = await supabaseAdminRest(`billing_subscriptions?provider_subscription_code=eq.${encodeURIComponent(code)}`, { method: 'PATCH', body: { ...patch, updated_at: new Date().toISOString() }, prefer: 'return=minimal' });
-      if (!updated.ok) return json(res, 500, { error: 'Could not apply billing event.' });
-    }
-  }
-  return json(res, 200, { received: true });
-}
-
-async function billingCallback(req, res) {
-  if (!AUTH_CONFIGURED || !BILLING_CONFIGURED) return json(res, 503, { error: 'Billing is not configured.' });
-  const session = await authenticated(req, res);
-  if (!session) return json(res, 401, { error: 'Sign in to continue.' });
-  const body = await readJson(req), reference = typeof body.reference === 'string' ? body.reference : '';
-  if (!/^[A-Za-z0-9.-]{12,100}$/.test(reference)) return json(res, 400, { error: 'This checkout reference is invalid.' });
-  const checkoutResult = await supabaseAdminRest(`billing_checkouts?select=*&reference=eq.${encodeURIComponent(reference)}&user_id=eq.${encodeURIComponent(session.user.id)}&limit=1`);
-  const checkout = checkoutResult.ok && Array.isArray(checkoutResult.data) ? checkoutResult.data[0] : null;
-  if (!checkout) return json(res, 404, { error: 'This checkout could not be found for your account.' });
-  if (checkout.payment_mode !== 'card_trial') return json(res, 400, { error: 'This checkout is not a card trial.' });
-  const existing = await supabaseAdminRest(`billing_subscriptions?select=tier,status,trial_ends_at,checkout_reference&checkout_reference=eq.${encodeURIComponent(reference)}&limit=1`);
-  if (existing.ok && existing.data?.[0]) return json(res, 200, { trialing: existing.data[0].status === 'trialing', trialEndsAt: existing.data[0].trial_ends_at, tier: existing.data[0].tier });
-  if (checkout.status === 'creating_subscription') return json(res, 202, { pending: true, message: 'Your checkout is being finalized. Refresh in a few minutes.' });
-  if (checkout.status === 'subscribed') return json(res, 200, { trialing: true, trialEndsAt: checkout.trial_ends_at, tier: checkout.tier });
-  if (checkout.status === 'awaiting_payment') {
-    const verified = await paystackRequest(`transaction/verify/${encodeURIComponent(reference)}`);
-    const txn = verified.data?.data;
-    if (!verified.ok || txn?.status !== 'success') return json(res, 409, { pending: true, message: 'We have not received a completed card verification yet.' });
-    const matches = txn.reference === reference && Number(txn.amount) === 300 && txn.currency === 'KES' && String(txn.customer?.email || '').toLowerCase() === String(session.user.email || '').toLowerCase() && txn.metadata?.vexusn_reference === reference && txn.metadata?.tier === checkout.tier;
-    if (!matches || !txn.authorization?.authorization_code || !txn.customer?.customer_code) {
-      const refund = await paystackRequest('refund', { method: 'POST', body: { transaction: txn.id, customer_note: 'VEXUSN trial card verification', merchant_note: 'Refund verification that could not be matched to trial' } });
-      if (!refund.ok) return json(res, 502, { error: 'Card verification succeeded, but its refund needs attention. Contact support before retrying.' });
-      await patchBillingCheckout(reference, { status: 'failed', provider_transaction_id: txn.id });
-      return json(res, 409, { error: 'Card verification could not be matched to this account. A refund has been requested; contact support if it does not appear.' });
-    }
-    if (!txn.authorization.reusable) {
-      const refund = await paystackRequest('refund', { method: 'POST', body: { transaction: txn.id, customer_note: 'VEXUSN trial card verification', merchant_note: 'Refund non-reusable trial card authorization' } });
-      if (!refund.ok) return json(res, 502, { error: 'Card verification succeeded, but its refund needs attention. Contact support before retrying.' });
-      await patchBillingCheckout(reference, { status: 'failed', provider_transaction_id: txn.id });
-      return json(res, 422, { error: 'This card could not be saved for recurring billing. The verification payment has been refunded; try another card.' });
-    }
-    const trialStartedAt = txn.paid_at ? new Date(txn.paid_at).toISOString() : new Date().toISOString();
-    const trialEndsAt = addCalendarDays(trialStartedAt, 30);
-    await patchBillingCheckout(reference, { status: 'payment_verified', provider_transaction_id: txn.id, authorization_ciphertext: sealBilling({ authorization_code: txn.authorization.authorization_code }), customer_code: txn.customer.customer_code, trial_started_at: trialStartedAt, trial_ends_at: trialEndsAt });
-    checkout.status = 'payment_verified'; checkout.provider_transaction_id = txn.id; checkout.authorization_ciphertext = sealBilling({ authorization_code: txn.authorization.authorization_code }); checkout.customer_code = txn.customer.customer_code; checkout.trial_ends_at = trialEndsAt;
-  }
-  if (checkout.status === 'payment_verified') {
-    const refundList = await paystackRequest(`refund?transaction=${encodeURIComponent(checkout.provider_transaction_id)}`);
-    const existingRefund = refundList.ok && Array.isArray(refundList.data?.data) && refundList.data.data.some(refund => ['pending', 'processing', 'processed'].includes(String(refund.status).toLowerCase()));
-    if (!existingRefund) {
-      const refund = await paystackRequest('refund', { method: 'POST', body: { transaction: checkout.provider_transaction_id, customer_note: 'VEXUSN 30-day free trial card verification', merchant_note: 'Refund trial verification charge' } });
-      if (!refund.ok) return json(res, 502, { error: 'The KES 3 verification payment succeeded, but the refund could not be confirmed. Contact support before trying again.' });
-    }
-    await patchBillingCheckout(reference, { status: 'refund_pending' });
-    checkout.status = 'refund_pending';
-  }
-  if (checkout.status === 'refund_pending') {
-    const decrypted = unsealBilling(checkout.authorization_ciphertext);
-    if (!decrypted?.authorization_code || !checkout.customer_code) return json(res, 500, { error: 'The saved card authorization could not be recovered. Contact support.' });
-    await patchBillingCheckout(reference, { status: 'creating_subscription' });
-    const created = await paystackRequest('subscription', { method: 'POST', body: { customer: checkout.customer_code, plan: checkout.plan_code, authorization: decrypted.authorization_code, start_date: checkout.trial_ends_at } });
-    if (!created.ok || !created.data?.data?.subscription_code || !created.data?.data?.email_token) {
-      if (created.status >= 400) await patchBillingCheckout(reference, { status: 'refund_pending' });
-      return json(res, 202, { pending: true, message: 'Your verification refund was initiated. Subscription setup is still processing; contact support if it does not finish shortly.' });
-    }
-    const sub = created.data.data, workspaceId = checkout.workspace_id;
-    const saved = await supabaseAdminRest('billing_subscriptions?on_conflict=workspace_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { user_id: checkout.user_id, workspace_id: workspaceId, checkout_reference: reference, tier: checkout.tier, provider_subscription_code: sub.subscription_code, provider_email_token_ciphertext: sealBilling({ email_token: sub.email_token }), status: 'trialing', payment_method: 'card', auto_renew: true, amount: checkout.plan_amount, currency: checkout.plan_currency, trial_started_at: checkout.trial_started_at || addCalendarDays(checkout.trial_ends_at, -30), trial_ends_at: checkout.trial_ends_at, current_period_end: null } });
-    if (!saved.ok) return json(res, 202, { pending: true, message: 'Your subscription was scheduled, but the workspace record is still syncing. Contact support if access does not appear.' });
-    await patchBillingCheckout(reference, { status: 'subscribed' });
-    return json(res, 200, { trialing: true, trialEndsAt: checkout.trial_ends_at, tier: checkout.tier, refundStatus: 'initiated' });
-  }
-  return json(res, 409, { error: 'This checkout cannot be finalized. Contact support.' });
-}
-
-async function bankBillingCallback(req, res) {
-  if (!AUTH_CONFIGURED || !BILLING_CONFIGURED) return json(res, 503, { error: 'Billing is not configured.' });
-  const session = await authenticated(req, res);
-  if (!session) return json(res, 401, { error: 'Sign in to continue.' });
-  const body = await readJson(req), reference = typeof body.reference === 'string' ? body.reference : '';
-  if (!/^[A-Za-z0-9.-]{12,100}$/.test(reference)) return json(res, 400, { error: 'This bank checkout reference is invalid.' });
-  const found = await supabaseAdminRest(`billing_checkouts?select=*&reference=eq.${encodeURIComponent(reference)}&user_id=eq.${encodeURIComponent(session.user.id)}&payment_mode=eq.bank_once&limit=1`);
-  const checkout = found.ok && Array.isArray(found.data) ? found.data[0] : null;
-  if (!checkout) return json(res, 404, { error: 'This bank checkout could not be found for your account.' });
-  const existing = await supabaseAdminRest(`billing_subscriptions?select=tier,status,current_period_end,checkout_reference&checkout_reference=eq.${encodeURIComponent(reference)}&limit=1`);
-  if (existing.ok && existing.data?.[0]) return json(res, 200, { active: true, currentPeriodEnd: existing.data[0].current_period_end, tier: existing.data[0].tier, paymentMethod: 'bank' });
-  if (checkout.status !== 'awaiting_payment' && checkout.status !== 'bank_paid') return json(res, 409, { error: 'This bank checkout is not waiting for payment.' });
-  const verified = await paystackRequest(`transaction/verify/${encodeURIComponent(reference)}`);
-  const txn = verified.data?.data;
-  if (!verified.ok || txn?.status !== 'success') return json(res, 409, { pending: true, message: 'Paystack has not confirmed the bank transfer yet. Once confirmed, refresh this page.' });
-  const matches = txn.reference === reference && Number(txn.amount) === Number(checkout.plan_amount) && txn.currency === checkout.plan_currency && checkout.plan_currency === 'KES' && String(txn.customer?.email || '').toLowerCase() === String(session.user.email || '').toLowerCase() && txn.metadata?.vexusn_reference === reference && txn.metadata?.tier === checkout.tier && ['bank_transfer', 'bank'].includes(txn.channel);
-  if (!matches) { await patchBillingCheckout(reference, { status: 'failed', provider_transaction_id: txn.id }); return json(res, 409, { error: 'The bank payment did not match this checkout. Contact support before trying again.' }); }
-  const paidAt = txn.paid_at ? new Date(txn.paid_at).toISOString() : new Date().toISOString();
-  const periodEnd = addCalendarDays(paidAt, 30);
-  await patchBillingCheckout(reference, { status: 'bank_paid', provider_transaction_id: txn.id, trial_started_at: paidAt, trial_ends_at: periodEnd });
-  const saved = await supabaseAdminRest('billing_subscriptions?on_conflict=workspace_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { user_id: checkout.user_id, workspace_id: checkout.workspace_id, checkout_reference: reference, tier: checkout.tier, provider_subscription_code: null, provider_email_token_ciphertext: null, status: 'active', payment_method: 'bank', auto_renew: false, amount: checkout.plan_amount, currency: checkout.plan_currency, trial_started_at: paidAt, trial_ends_at: paidAt, current_period_end: periodEnd } });
-  if (!saved.ok) return json(res, 202, { pending: true, message: 'Your bank payment was verified, and access is syncing. Refresh shortly or contact support.' });
-  return json(res, 200, { active: true, currentPeriodEnd: periodEnd, tier: checkout.tier, paymentMethod: 'bank' });
-}
-
-
 function getPesapalClient() {
   if (!PESAPAL_CONFIGURED) throw new Error('Pesapal sandbox is not configured.');
   return createPesapalClient({
@@ -474,7 +302,6 @@ async function verifyPesapalNotice(trackingId, merchantReference = '') {
 export async function handleRequest(req, res) {
   try {
     const url = new URL(req.url || '/', 'http://localhost'), path = url.pathname;
-    if (req.method === 'POST' && path === '/api/billing/webhook') return await handleBillingWebhook(req, res);
     const pesapalIpnPath = path === '/api/public/store/pesapal/ipn';
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !pesapalIpnPath && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
     if (req.method === 'GET' && /^\/s\/[a-z0-9][a-z0-9-]{2,47}$/i.test(path)) return sendFile(res, 'store.html');
@@ -489,7 +316,7 @@ export async function handleRequest(req, res) {
       return sendFile(res, 'login.html');
     }
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
+    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), payments: PESAPAL_CONFIGURED && Boolean(SUPABASE_SERVICE_ROLE_KEY) ? 'pesapal-sandbox' : 'not-configured' });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
@@ -554,89 +381,7 @@ export async function handleRequest(req, res) {
     }
 
     if (req.method === 'GET' && path === '/api/billing/status') {
-      if (!AUTH_CONFIGURED) return json(res, 200, { configured: false, required: false, entitled: true, subscription: null });
-      const session = await authenticated(req, res); if (!session) return json(res, 401, { error: 'Sign in to continue.' });
-      if (!BILLING_CONFIGURED) return json(res, 200, { configured: false, required: BILLING_REQUIRED, entitled: !BILLING_REQUIRED, subscription: null });
-      const record = await getBillingSubscription(session.user.id);
-      const subscription = record ? { tier: record.tier, status: record.status, amount: record.amount, currency: record.currency, trialEndsAt: record.trial_ends_at, currentPeriodEnd: record.current_period_end, paymentMethod: record.payment_method, autoRenew: record.auto_renew } : null;
-      return json(res, 200, { configured: true, required: BILLING_REQUIRED, entitled: billingEntitlement(record), subscription });
-    }
-    if (req.method === 'GET' && path === '/api/billing/plans') {
-      if (!BILLING_CONFIGURED) return json(res, 503, { configured: false, error: 'Billing setup is not complete yet.' });
-      const session = await authenticated(req, res); if (!session) return json(res, 401, { error: 'Sign in to continue.' });
-      try {
-        const plans = await Promise.all(Object.keys(PAYSTACK_PLAN_CODES).map(async tier => { const plan = await getPaystackPlan(tier); return { tier, name: plan.name, amount: plan.amount, currency: plan.currency }; }));
-        return json(res, 200, { configured: true, verificationAmount: 300, verificationCurrency: 'KES', trialDays: 30, plans });
-      } catch { return json(res, 503, { configured: false, error: 'One or more monthly plans are not available. Check Paystack plan setup.' }); }
-    }
-    if (req.method === 'POST' && path === '/api/billing/start') {
-      if (!BILLING_CONFIGURED || !AUTH_CONFIGURED) return json(res, 503, { error: 'Billing setup is not complete yet.' });
-      const session = await authenticated(req, res); if (!session) return json(res, 401, { error: 'Sign in to continue.' });
-      if (!limited(authAttempts, req, 5, 60 * 60_000)) return json(res, 429, { error: 'Too many billing attempts. Try again later.' });
-      const body = await readJson(req), tier = body.tier;
-      if (!Object.hasOwn(PAYSTACK_PLAN_CODES, tier)) return json(res, 400, { error: 'Choose one of the available plans.' });
-      if (body.consent !== true) return json(res, 400, { error: 'Confirm the refundable KES 3 verification and the scheduled monthly subscription first.' });
-      const existing = await getBillingSubscription(session.user.id);
-      if (billingEntitlement(existing)) { const expiry = subscriptionExpiry(existing); return json(res, 409, { error: `Your subscription is active until ${new Date(expiry).toLocaleDateString('en-KE', { dateStyle: 'long' })}. No additional charge is required.` }); }
-      if (existing?.payment_method === 'card' || existing?.status === 'trialing') return json(res, 409, { error: 'This account has already used its card trial. Choose a bank payment for 30 days of access or contact support.' });
-      const workspaceId = await workspaceFor(session), plan = await getPaystackPlan(tier);
-      const pending = await supabaseAdminRest(`billing_checkouts?select=reference,status&user_id=eq.${encodeURIComponent(session.user.id)}&order=created_at.desc&limit=1`);
-      if (!pending.ok) return json(res, 503, { error: 'Billing storage is temporarily unavailable.' });
-      if (pending.data?.[0] && !['failed', 'subscribed'].includes(pending.data[0].status)) return json(res, 409, { error: 'A checkout is already being processed for this workspace.' });
-      const reference = `FF${Date.now()}${randomBytes(12).toString('hex')}`;
-      const saved = await supabaseAdminRest('billing_checkouts', { method: 'POST', prefer: 'return=minimal', body: { user_id: session.user.id, workspace_id: workspaceId, reference, tier, plan_code: plan.code, plan_amount: plan.amount, plan_currency: plan.currency, verification_amount: 300, status: 'initializing' } });
-      if (!saved.ok) return json(res, 503, { error: 'Could not start checkout. Please try again.' });
-      let initialized;
-      try { initialized = await paystackRequest('transaction/initialize', { method: 'POST', body: { email: session.user.email, amount: '300', currency: 'KES', channels: ['card'], reference, callback_url: siteUrl(req, `/billing?reference=${encodeURIComponent(reference)}`), metadata: { vexusn_reference: reference, tier, trial_days: 30 } } }); }
-      catch { await patchBillingCheckout(reference, { status: 'failed' }); return json(res, 502, { error: 'Paystack is not reachable right now. No checkout was opened; try again shortly.' }); }
-      const checkoutUrl = initialized.data?.data?.authorization_url;
-      if (!initialized.ok || typeof checkoutUrl !== 'string' || !checkoutUrl.startsWith('https://checkout.paystack.com/')) {
-        await patchBillingCheckout(reference, { status: 'failed' });
-        return json(res, 502, { error: 'Paystack could not open secure card checkout. Try again shortly.' });
-      }
-      await patchBillingCheckout(reference, { status: 'awaiting_payment' });
-      return json(res, 200, { checkoutUrl });
-    }
-    if (req.method === 'POST' && path === '/api/billing/start-bank') {
-      if (!BILLING_CONFIGURED || !AUTH_CONFIGURED) return json(res, 503, { error: 'Billing setup is not complete yet.' });
-      const session = await authenticated(req, res); if (!session) return json(res, 401, { error: 'Sign in to continue.' });
-      if (!limited(authAttempts, req, 5, 60 * 60_000)) return json(res, 429, { error: 'Too many billing attempts. Try again later.' });
-      const body = await readJson(req), tier = body.tier;
-      if (!Object.hasOwn(PAYSTACK_PLAN_CODES, tier)) return json(res, 400, { error: 'Choose one of the available plans.' });
-      if (body.consent !== true) return json(res, 400, { error: 'Confirm that this bank payment covers 30 days and does not renew automatically.' });
-      const existing = await getBillingSubscription(session.user.id);
-      if (billingEntitlement(existing)) { const expiry = subscriptionExpiry(existing); return json(res, 409, { error: `Your subscription is active until ${new Date(expiry).toLocaleDateString('en-KE', { dateStyle: 'long' })}. No additional charge is required.` }); }
-      const workspaceId = await workspaceFor(session), plan = await getPaystackPlan(tier);
-      const pending = await supabaseAdminRest(`billing_checkouts?select=reference,status&user_id=eq.${encodeURIComponent(session.user.id)}&order=created_at.desc&limit=1`);
-      if (!pending.ok) return json(res, 503, { error: 'Billing storage is temporarily unavailable.' });
-      if (pending.data?.[0] && !['failed', 'bank_paid'].includes(pending.data[0].status)) return json(res, 409, { error: 'A bank checkout is already being processed for this workspace.' });
-      const reference = `FFB${Date.now()}${randomBytes(10).toString('hex')}`;
-      const saved = await supabaseAdminRest('billing_checkouts', { method: 'POST', prefer: 'return=minimal', body: { user_id: session.user.id, workspace_id: workspaceId, reference, tier, plan_code: plan.code, plan_amount: plan.amount, plan_currency: plan.currency, payment_mode: 'bank_once', status: 'initializing' } });
-      if (!saved.ok) return json(res, 503, { error: 'Could not start bank checkout. Please try again.' });
-      let initialized;
-      try { initialized = await paystackRequest('transaction/initialize', { method: 'POST', body: { email: session.user.email, amount: String(plan.amount), currency: plan.currency, channels: ['bank_transfer'], reference, callback_url: siteUrl(req, `/billing?mode=bank&reference=${encodeURIComponent(reference)}`), metadata: { vexusn_reference: reference, tier, payment_mode: 'bank_once', access_days: 30 } } }); }
-      catch { await patchBillingCheckout(reference, { status: 'failed' }); return json(res, 502, { error: 'Paystack is not reachable right now. No checkout was opened; try again shortly.' }); }
-      const checkoutUrl = initialized.data?.data?.authorization_url;
-      if (!initialized.ok || typeof checkoutUrl !== 'string' || !checkoutUrl.startsWith('https://checkout.paystack.com/')) { await patchBillingCheckout(reference, { status: 'failed' }); return json(res, 502, { error: 'Paystack could not open secure bank checkout. Try again shortly.' }); }
-      await patchBillingCheckout(reference, { status: 'awaiting_payment' });
-      return json(res, 200, { checkoutUrl });
-    }
-    if (req.method === 'POST' && path === '/api/billing/confirm') return await billingCallback(req, res);
-    if (req.method === 'POST' && path === '/api/billing/confirm-bank') return await bankBillingCallback(req, res);
-    if (req.method === 'POST' && path === '/api/billing/cancel') {
-      if (!BILLING_CONFIGURED || !AUTH_CONFIGURED) return json(res, 503, { error: 'Billing setup is not complete yet.' });
-      const session = await authenticated(req, res); if (!session) return json(res, 401, { error: 'Sign in to continue.' });
-      const record = await getBillingSubscription(session.user.id);
-      if (!record) return json(res, 404, { error: 'No subscription was found for this workspace.' });
-      if (!record.auto_renew || !record.provider_subscription_code) return json(res, 409, { error: 'This bank payment does not renew automatically. No cancellation is needed; access ends on the date shown in your billing details.' });
-      if (['cancelled', 'completed'].includes(record.status)) return json(res, 200, { cancelled: true });
-      const token = unsealBilling(record.provider_email_token_ciphertext)?.email_token;
-      if (!token) return json(res, 500, { error: 'Could not load the subscription cancellation token.' });
-      const result = await paystackRequest('subscription/disable', { method: 'POST', body: { code: record.provider_subscription_code, token } });
-      if (!result.ok) return json(res, 502, { error: 'Paystack could not cancel the subscription. Please retry or contact support.' });
-      const updated = await supabaseAdminRest(`billing_subscriptions?provider_subscription_code=eq.${encodeURIComponent(record.provider_subscription_code)}`, { method: 'PATCH', body: { status: 'cancelled', updated_at: new Date().toISOString() }, prefer: 'return=minimal' });
-      if (!updated.ok) return json(res, 502, { error: 'Cancellation was sent, but the workspace record needs to sync. Contact support.' });
-      return json(res, 200, { cancelled: true });
+      return json(res, 200, { configured: false, required: false, entitled: true, subscription: null, message: 'Platform billing is paused while the Pesapal integration is completed. No payment is requested.' });
     }
 
     const currentSession = AUTH_CONFIGURED ? await authenticated(req, res) : null;
@@ -860,13 +605,6 @@ export async function handleRequest(req, res) {
       if (req.method === 'GET' && ['/', '/index.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/login' }); return res.end(); }
       if (req.method === 'GET' && path.startsWith('/api/')) return json(res, 401, { error: 'Sign in to continue.' });
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 401, { error: 'Sign in to continue.' });
-    }
-    if (BILLING_REQUIRED && currentSession && !path.startsWith('/api/billing/') && !path.startsWith('/api/public/store/')) {
-      const subscription = await getBillingSubscription(currentSession.user.id).catch(() => null);
-      if (!billingEntitlement(subscription)) {
-        if (req.method === 'GET' && ['/', '/index.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/billing' }); return res.end(); }
-        if (path.startsWith('/api/')) return json(res, 402, { error: 'Start a trial or activate your subscription to continue.' });
-      }
     }
     if (path === '/api/storefront' && ['GET', 'PUT'].includes(req.method)) {
       const session = await authenticated(req, res);
