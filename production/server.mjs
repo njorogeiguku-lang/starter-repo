@@ -401,18 +401,18 @@ export async function handleRequest(req, res) {
         const stores = await storeResponse.json().catch(() => []);
         const store = storeResponse.ok && Array.isArray(stores) ? stores[0] : null;
         if (!store) return json(res, 404, { error: 'This storefront is not available.' });
-        if (SUPABASE_SERVICE_ROLE_KEY) {
+        if (SUPABASE_ADMIN_KEY) {
           await supabaseAdminRest('rpc/release_vexusn_expired_stock_reservations', { method: 'POST', body: {} }).catch(() => {});
         }
         const productResponse = await fetch(`${SUPABASE_URL}/rest/v1/products?select=id,slug,name,description,image_urls,price_minor,currency,inventory_count&workspace_id=eq.${encodeURIComponent(store.workspace_id)}&is_published=eq.true&order=created_at.desc&limit=100`, { headers, signal: controller.signal });
         const products = await productResponse.json().catch(() => []);
         if (!productResponse.ok || !Array.isArray(products)) return json(res, 502, { error: 'Could not load this store’s products.' });
-        return json(res, 200, { storefront: store, products, paymentEnabled: PESAPAL_CONFIGURED && Boolean(SUPABASE_SERVICE_ROLE_KEY) });
+        return json(res, 200, { storefront: store, products, paymentEnabled: PESAPAL_CONFIGURED && Boolean(SUPABASE_ADMIN_KEY) });
       } finally { clearTimeout(timer); }
     }
 
     if ((req.method === 'GET' || req.method === 'POST') && path === '/api/public/store/pesapal/ipn') {
-      if (!PESAPAL_CONFIGURED || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Pesapal sandbox notifications are not configured.' });
+      if (!PESAPAL_CONFIGURED || !SUPABASE_ADMIN_KEY) return json(res, 503, { error: 'Pesapal sandbox notifications are not configured.' });
       if (!limited(pesapalNoticeAttempts, req, 90, 60_000)) return json(res, 429, { error: 'Too many payment notifications.' });
       let notice = {};
       if (req.method === 'GET') {
@@ -438,7 +438,7 @@ export async function handleRequest(req, res) {
       }
     }
     if (req.method === 'GET' && path === '/api/public/store/pesapal/return') {
-      if (!PESAPAL_CONFIGURED || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Pesapal sandbox return verification is not configured.' });
+      if (!PESAPAL_CONFIGURED || !SUPABASE_ADMIN_KEY) return json(res, 503, { error: 'Pesapal sandbox return verification is not configured.' });
       if (!limited(pesapalNoticeAttempts, req, 90, 60_000)) return json(res, 429, { error: 'Too many payment return checks.' });
       const trackingId = url.searchParams.get('OrderTrackingId') || '';
       const merchantReference = url.searchParams.get('OrderMerchantReference') || '';
@@ -548,7 +548,7 @@ export async function handleRequest(req, res) {
     }
 
     if (req.method === 'POST' && path === '/api/public/store/checkout') {
-      if (!SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Store checkout requests are not configured yet.' });
+      if (!SUPABASE_ADMIN_KEY) return json(res, 503, { error: 'Store checkout requests are not configured yet.' });
       if (!limited(publicCheckoutAttempts, req, 5, 60_000)) return json(res, 429, { error: 'Too many checkout attempts. Please wait a minute and try again.' });
       const body = await readJson(req);
       const storeSlug = typeof body.storeSlug === 'string' ? body.storeSlug.trim().toLowerCase() : '';
@@ -584,7 +584,7 @@ export async function handleRequest(req, res) {
       }
     }
     if (req.method === 'POST' && path === '/api/referrals/track') {
-      if (!SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Referral tracking is not configured yet.' });
+      if (!SUPABASE_ADMIN_KEY) return json(res, 503, { error: 'Referral tracking is not configured yet.' });
       if (!limited(publicStoreAttempts, req, 30, 60_000)) return json(res, 429, { error: 'Too many referral requests. Try again shortly.' });
       const body = await readJson(req);
       const code = typeof body.code === 'string' ? body.code.trim() : '';
