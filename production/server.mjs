@@ -183,8 +183,6 @@ function toIso(value) {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? new Date(number).toISOString() : new Date().toISOString();
 }
-function addCalendarDays(value, days) { const date = new Date(value); date.setUTCDate(date.getUTCDate() + days); return date.toISOString(); }
-function subscriptionExpiry(subscription) { return subscription?.status === 'trialing' ? subscription.trial_ends_at : subscription?.current_period_end; }
 function validId(value) { return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
 function boundedString(value, max) { return typeof value === 'string' && value.length <= max ? value : ''; }
 function validateState(payload, workspaceId, userId) {
