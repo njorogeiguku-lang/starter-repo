@@ -2,9 +2,9 @@
 <html lang="en" data-theme="dark">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090a0d"><title>Campaign Studio | VEXUSN</title><link rel="stylesheet" href="/campaigns.css"></head>
 <body>
-<header class="top"><a href="/">✳ VEXUSN</a><span>AI CAMPAIGN STUDIO</span><a href="/">← Workspace</a></header>
+<header class="top"><a href="/">✳ VEXUSN</a><span>CAMPAIGN STUDIO</span><a href="/">← Workspace</a></header>
 <main>
-<section class="intro"><p class="eyebrow">YOUR MARKETING WORKSPACE</p><h1>Turn an idea into a campaign.</h1><p>Brief the AI agent, generate channel-ready drafts and a simple launch calendar. Nothing is published automatically.</p></section>
+<section class="intro"><p class="eyebrow">YOUR MARKETING WORKSPACE</p><h1>Turn an idea into a campaign.</h1><p>Create channel-ready text drafts and a simple launch calendar. Optional AI drafting is used only when configured; nothing is published automatically.</p></section>
 <section class="layout">
 <form id="campaign-form" class="panel">
 <h2>Campaign brief</h2>
@@ -21,12 +21,12 @@
 <label class="check"><input type="checkbox" name="channel" value="Email"> Email</label>
 </fieldset>
 <label>Tone<select id="tone"><option>Clear and engaging</option><option>Friendly and conversational</option><option>Professional</option><option>Playful</option><option>Educational</option></select></label>
-<button class="primary" id="generate" type="submit">✦ Generate campaign plan</button>
+<button class="primary" id="generate" type="submit">Create template campaign</button>
 <p id="status" role="status" aria-live="polite"></p>
 </form>
-<section class="panel result-panel"><div class="result-head"><div><p class="eyebrow">AGENT OUTPUT</p><h2>Your campaign</h2></div><button id="download" class="secondary" disabled>Download draft</button></div>
-<div id="result" class="empty"><span>✦</span><h3>Your campaign plan will appear here.</h3><p>Complete the brief and generate your first draft.</p></div>
-<p class="disclaimer">Review all claims, prices, dates and creative assets before publishing. This agent creates text drafts only; it does not publish posts or generate image/video files.</p>
+<section class="panel result-panel"><div class="result-head"><div><p class="eyebrow">DRAFT OUTPUT</p><h2>Your campaign</h2></div><button id="download" class="secondary" disabled>Download draft</button></div>
+<div id="result" class="empty"><span>✦</span><h3>Your campaign plan will appear here.</h3><p>Complete the brief to create a free template draft.</p></div>
+<p class="disclaimer">Review all claims, prices, dates and creative assets before publishing. Template mode works without an AI API call. This studio creates text drafts only; it does not publish posts or generate image/video files.</p>
 </section>
 </section>
 </main><script src="/campaigns.js" defer></script>
