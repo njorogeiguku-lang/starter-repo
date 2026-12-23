@@ -27,7 +27,7 @@ function setMode(next){
   submitButton.textContent=signup?'Create account':recovery?'Send reset link':reset?'Save new password':'Sign in';
   forgotButton.hidden=signup||recovery||reset;
   if(switchCopy)switchCopy.hidden=recovery||reset;
-  if(signupLink){signupLink.href=signup?'/login':'/signup';signupLink.textContent=signup?'Sign in →':'Create an account →';}
+  if(signupLink){signupLink.href=signup?'/account':'/signup';signupLink.textContent=signup?'Sign in →':'Create an account →';}
   if(switchCopy&&switchCopy.firstChild)switchCopy.firstChild.textContent=signup?'Already have a VEXUSN account? ':'New to VEXUSN? ';
   toggleButton.hidden=!recovery&&!reset;
   toggleButton.textContent='Back to sign in';
@@ -40,7 +40,7 @@ async function post(path,payload={}){
   if(!response.ok)throw new Error(result.error||'That request could not be completed.');
   return result;
 }
-toggleButton.onclick=()=>{location.assign('/login');};
+toggleButton.onclick=()=>{location.assign('/account');};
 forgotButton.onclick=()=>setMode('recover');
 form.onsubmit=async event=>{
   event.preventDefault();setMessage('');submitButton.disabled=true;
