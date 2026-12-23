@@ -7,6 +7,7 @@ process.env.NODE_ENV = 'production';
 process.env.SUPABASE_URL = 'https://vexusn-test.supabase.co';
 process.env.SUPABASE_ANON_KEY = 'public-test-key';
 process.env.VEXUSN_SESSION_SECRET = 'test-session-secret-with-more-than-thirty-two-characters';
+process.env.VEXUSN_SITE_URL = 'https://vexusn-staging.test';
 
 const { default: handler } = await import('../api/handler.mjs');
 const { buildSupabaseAdminHeaders } = await import('../server.mjs');
@@ -27,6 +28,22 @@ function responseRecorder() {
       this.headersSent = true;
     },
     destroy() { this.destroyed = true; }
+  };
+}
+
+function jsonRequest(url, method, body) {
+  const bytes = Buffer.from(JSON.stringify(body));
+  return {
+    method,
+    url,
+    headers: {
+      host: 'vexusn-preview.vercel.app',
+      origin: 'https://vexusn-preview.vercel.app',
+      'x-forwarded-proto': 'https',
+      'content-type': 'application/json'
+    },
+    socket: { encrypted: true, remoteAddress: '127.0.0.1' },
+    async *[Symbol.asyncIterator]() { yield bytes; }
   };
 }
 
@@ -113,4 +130,49 @@ test('legacy Supabase service-role keys retain the bearer header fallback', () =
     apikey: 'legacy-service-role',
     Authorization: 'Bearer legacy-service-role'
   });
+});
+
+test('signup creates a secure HttpOnly session and uses the configured staging redirect origin', async () => {
+  const originalFetch = globalThis.fetch;
+  let requestedUrl = '';
+  globalThis.fetch = async (url) => {
+    requestedUrl = String(url);
+    return new Response(JSON.stringify({
+      access_token: 'test-access-token',
+      refresh_token: 'test-refresh-token',
+      expires_in: 3600,
+      user: { id: '11111111-1111-4111-8111-111111111111', email: 'pilot@example.test' }
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const req = jsonRequest('/api/auth/register', 'POST', {
+      email: 'pilot@example.test',
+      password: 'a-very-long-test-password',
+      workspaceName: 'Pilot workspace'
+    });
+    const res = responseRecorder();
+    await handler(req, res);
+    assert.equal(res.status, 201);
+    assert.equal(JSON.parse(res.body).authenticated, true);
+    assert.match(decodeURIComponent(requestedUrl), /redirect_to=https:\/\/vexusn-staging\.test\/auth\/callback/);
+    assert.match(res.headers['set-cookie'], /HttpOnly/);
+    assert.match(res.headers['set-cookie'], /SameSite=Strict/);
+    assert.match(res.headers['set-cookie'], /Secure/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('password recovery reports provider outages instead of falsely claiming an email was sent', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ msg: 'mail provider unavailable' }), { status: 500 });
+  try {
+    const req = jsonRequest('/api/auth/recover', 'POST', { email: 'pilot@example.test' });
+    const res = responseRecorder();
+    await handler(req, res);
+    assert.equal(res.status, 502);
+    assert.match(JSON.parse(res.body).error, /temporarily unavailable/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
