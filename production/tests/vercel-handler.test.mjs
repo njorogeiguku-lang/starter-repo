@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+process.env.VERCEL = '1';
+process.env.NODE_ENV = 'production';
+process.env.SUPABASE_URL = 'https://vexusn-test.supabase.co';
+process.env.SUPABASE_ANON_KEY = 'public-test-key';
+process.env.VEXUSN_SESSION_SECRET = 'test-session-secret-with-more-than-thirty-two-characters';
+
+const { default: handler } = await import('../api/handler.mjs');
+
+function responseRecorder() {
+  return {
+    headers: {},
+    status: 0,
+    body: '',
+    headersSent: false,
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; },
+    writeHead(status, headers = {}) {
+      this.status = status;
+      for (const [name, value] of Object.entries(headers)) this.headers[name.toLowerCase()] = value;
+    },
+    end(body = '') {
+      this.body = Buffer.isBuffer(body) ? body.toString('utf8') : String(body);
+      this.headersSent = true;
+    },
+    destroy() { this.destroyed = true; }
+  };
+}
+
+function request(url, method = 'GET') {
+  return {
+    method,
+    url,
+    headers: { host: 'vexusn-preview.vercel.app', 'x-forwarded-proto': 'https' },
+    socket: { encrypted: true, remoteAddress: '127.0.0.1' },
+    async *[Symbol.asyncIterator]() {}
+  };
+}
+
+test('Vercel adapter restores the original API path and preserves query parameters', async () => {
+  const req = request('/api/handler?__vexusn_path=%2Fapi%2Fhealth&check=smoke');
+  const res = responseRecorder();
+  await handler(req, res);
+  assert.equal(req.url, '/api/health?check=smoke');
+  assert.equal(res.status, 200);
+  const body = JSON.parse(res.body);
+  assert.equal(body.ok, true);
+  assert.equal(body.authRequired, true);
+});
+
+test('unknown API paths fail closed with 404', async () => {
+  const req = request('/api/handler?__vexusn_path=%2Fapi%2Fnot-a-real-route');
+  const res = responseRecorder();
+  await handler(req, res);
+  assert.equal(res.status, 404);
+  assert.equal(JSON.parse(res.body).error, 'Not found.');
+});
+
+test('mutating requests without a same-origin Origin header are rejected', async () => {
+  const req = request('/api/handler?__vexusn_path=%2Fapi%2Fauth%2Flogout', 'POST');
+  const res = responseRecorder();
+  await handler(req, res);
+  assert.equal(res.status, 403);
+});
