@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "pesapal:register-ipn": "node scripts/register-pesapal-ipn.mjs"
+    "pesapal:register-ipn": "node scripts/register-pesapal-ipn.mjs",
+    "test": "node --test"
   }
 }
