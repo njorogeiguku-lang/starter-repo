@@ -1,0 +1,41 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/handler?__vexusn_path=/api/:path*"
+    },
+    {
+      "source": "/auth/:path*",
+      "destination": "/api/handler?__vexusn_path=/auth/:path*"
+    },
+    {
+      "source": "/billing",
+      "destination": "/api/handler?__vexusn_path=/billing"
+    },
+    {
+      "source": "/campaigns",
+      "destination": "/api/handler?__vexusn_path=/campaigns"
+    },
+    {
+      "source": "/affiliates",
+      "destination": "/api/handler?__vexusn_path=/affiliates"
+    },
+    {
+      "source": "/login",
+      "destination": "/api/handler?__vexusn_path=/login"
+    },
+    {
+      "source": "/login.html",
+      "destination": "/api/handler?__vexusn_path=/login.html"
+    },
+    {
+      "source": "/s/:slug",
+      "destination": "/api/handler?__vexusn_path=/s/:slug"
+    }
+  ],
+  "functions": {
+    "api/handler.mjs": {
+      "includeFiles": "**/*"
+    }
+  }
+}
