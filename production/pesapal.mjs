@@ -11,7 +11,7 @@ function safeUrl(value, label) {
   let parsed;
   try { parsed = new URL(value); } catch { throw inputError(`${label} must be a public HTTPS URL.`); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) {
-    throw inputError(`${label} must be a valid HTTPS URL.`);
+    throw inputError(`${label} must be a public HTTPS URL.`);
   }
   const host = parsed.hostname.toLowerCase();
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || /^127\./.test(host) || host === '::1') {
