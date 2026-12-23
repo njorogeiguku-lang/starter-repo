@@ -196,6 +196,8 @@ async function loadStoreOrders(products=[]) {
   const published=products.filter(product=>product.is_published);
   const itemHost=document.getElementById('order-items');
   if(itemHost && !itemHost.children.length)addOrderItemRow(published);
+  const addButton=document.getElementById('add-order-item');
+  if(addButton){addButton.disabled=published.length===0 || itemHost.children.length>=30;addButton.onclick=()=>{addOrderItemRow(published);addButton.disabled=itemHost.children.length>=30;};}
   try{
     const response=await fetch('/api/store-orders',{credentials:'same-origin'}),data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||'Could not load orders.');
