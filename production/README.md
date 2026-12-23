@@ -31,7 +31,7 @@ Required Preview variables, scoped only to `build/commerce-foundation`:
 Optional AI variables:
 
 - `OPENAI_API_KEY`: omit until API usage costs have been approved.
-- `OPENAI_MODEL`: set to a model identifier supported by the connected API account.
+- `OPENAI_MODEL`: optional override; the default is the lower-cost `gpt-6-luna` model. Check current model availability and pricing before enabling API usage.
 
 Never put secrets in browser variables, source control, screenshots, or chat. Do not use Production Supabase credentials in Preview.
 
