@@ -208,7 +208,7 @@ async function loadStoreOrders(products=[]) {
       const card=document.createElement('article');card.className='store-order-card';
       const top=document.createElement('div');top.className='store-order-top';
       const title=document.createElement('strong');title.textContent=order.order_number;
-      const status=document.createElement('span');status.className='store-product-status '+(order.status==='paid'?'published':'');status.textContent=order.status;
+      const status=document.createElement('span');status.className='store-product-status '+(['paid','accepted'].includes(order.status)?'published':'');status.textContent=order.status;
       top.append(title,status);card.append(top);
       const details=document.createElement('p');details.className='store-order-meta';details.textContent=(order.buyer_label||'Customer')+(order.buyer_contact?' · '+order.buyer_contact:'')+' · '+new Date(order.created_at).toLocaleString();card.append(details);
       const list=document.createElement('ul');list.className='store-order-lines';
