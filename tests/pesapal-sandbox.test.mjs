@@ -141,3 +141,40 @@ test('upstream errors are sanitized and do not expose provider response content'
     return true;
   });
 });
+
+test('concurrent API calls share one token request under load', async () => {
+  let tokenCalls = 0, statusCalls = 0;
+  const fetchImpl = async url => {
+    if (String(url).includes('/RequestToken')) {
+      tokenCalls++;
+      await new Promise(resolve => setTimeout(resolve, 15));
+      return new Response(JSON.stringify({ status: '200', token: 'shared-token', expiryDate: new Date(Date.now()+240_000).toISOString() }));
+    }
+    if (String(url).includes('/GetTransactionStatus')) {
+      statusCalls++;
+      return new Response(JSON.stringify({ status: '200', order_tracking_id: trackingId, merchant_reference: 'VX-LOAD-1', status_code: 0, amount: 12.5, currency: 'KES' }));
+    }
+    throw new Error('Unexpected endpoint');
+  };
+  const client = createPesapalClient({ consumerKey: 'k', consumerSecret: 's', fetchImpl });
+  const results = await Promise.all(Array.from({length: 150}, () => client.getTransactionStatus(trackingId)));
+  assert.equal(results.length, 150);
+  assert.equal(tokenCalls, 1);
+  assert.equal(statusCalls, 150);
+  assert.ok(results.every(result => result.statusCode === 0));
+});
+
+test('parallel invalid payment inputs are rejected without outbound calls', async () => {
+  let calls = 0;
+  const client = createPesapalClient({
+    consumerKey: 'k', consumerSecret: 's',
+    fetchImpl: async () => { calls++; throw new Error('network must not be reached'); }
+  });
+  const outcomes = await Promise.allSettled(Array.from({length: 300}, () => client.submitOrder({
+    reference: 'bad/reference', currency: 'KES', amount: -1,
+    description: 'invalid', callbackUrl: 'http://localhost/return',
+    notificationId: 'invalid', billingAddress: {}
+  })));
+  assert.ok(outcomes.every(item => item.status === 'rejected'));
+  assert.equal(calls, 0);
+});
