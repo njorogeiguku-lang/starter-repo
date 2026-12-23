@@ -215,7 +215,12 @@ async function loadStoreOrders(products=[]) {
       for(const line of order.items||[]){const li=document.createElement('li');li.textContent=line.product_name+' × '+line.quantity+' — '+moneyMinor(line.line_total_minor,order.currency);list.append(li);}
       card.append(list);
       const total=document.createElement('strong');total.className='store-order-total';total.textContent='Total: '+moneyMinor(order.total_minor,order.currency);card.append(total);
-      if(order.status==='pending'){const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary-button';cancel.textContent='Cancel order';cancel.addEventListener('click',async()=>{cancel.disabled=true;try{const r=await fetch('/api/store-orders/'+encodeURIComponent(order.id),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'cancelled'})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not cancel order.');await loadStoreOrders(products);}catch(error){notify(error.message);cancel.disabled=false;}});card.append(cancel);}
+      if(['pending','accepted'].includes(order.status)){
+        const actions=document.createElement('div');actions.className='store-order-actions';
+        const updateOrder=async(status,button)=>{button.disabled=true;try{const r=await fetch('/api/store-orders/'+encodeURIComponent(order.id),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not update order request.');await loadStoreOrders(products);}catch(error){notify(error.message);button.disabled=false;}};
+        if(order.status==='pending'){const accept=document.createElement('button');accept.type='button';accept.className='secondary-button';accept.textContent='Accept request';accept.addEventListener('click',()=>updateOrder('accepted',accept));actions.append(accept);}
+        const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary-button';cancel.textContent='Cancel request';cancel.addEventListener('click',()=>updateOrder('cancelled',cancel));actions.append(cancel);card.append(actions);
+      }
       host.append(card);
     }
   }catch(error){host.textContent=error.message||'Orders could not be loaded.';}
