@@ -65,7 +65,7 @@ test("security headers are present on API responses", async () => {
 
 test("private workspace and media endpoints fail closed for anonymous visitors", async () => {
   const data = await fetch(baseUrl + "/api/data", { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" });
-  assert.equal(data.status, 401);
+  assert.equal(data.status, 503, "workspace persistence must remain unavailable when authentication is not configured");
   const media = await fetch(baseUrl + "/api/media/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "image", prompt: "test" }) });
   assert.equal(media.status, 401);
   const status = await fetch(baseUrl + "/api/media/status");
