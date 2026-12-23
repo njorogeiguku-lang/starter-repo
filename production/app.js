@@ -395,7 +395,7 @@ async function initializeApp(){
     document.getElementById('workspace-name').textContent=workspaceName;
     document.getElementById('account-label').textContent=session.user.email||'Private workspace';
     document.getElementById('account-name').textContent=session.user.email||'Your account';
-    const accountInitials=(session.user.email||'VX').split('@')[0].replace(/[^a-z0-9]/gi,' ').trim().split(/\\s+/).filter(Boolean).slice(0,2).map(part=>part[0].toUpperCase()).join('')||'VX';
+    const accountInitials=(session.user.email||'VX').split('@')[0].replace(/[^a-z0-9]/gi,' ').trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0].toUpperCase()).join('')||'VX';
     document.getElementById('account-avatar').textContent=accountInitials;
     document.querySelector('.profile-avatar').textContent=accountInitials;
     document.querySelector('.workspace-avatar').textContent=(workspaceName.trim()[0]||'W').toUpperCase();
