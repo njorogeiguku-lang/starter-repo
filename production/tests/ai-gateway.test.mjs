@@ -85,8 +85,8 @@ test("VEXUSN Media Engine submits a model job and polls same-origin generated as
   globalThis.fetch = async (url, options) => {
     requests.push({ url: String(url), authorization: options.headers.Authorization, body: options.body ? JSON.parse(options.body) : null });
     const payload = requests.length === 1
-      ? { id: "job_12345678", status: "queued" }
-      : { id: "job_12345678", status: "completed", images: ["https://media.vexusn.test/v1/assets/job_12345678/output.png"], video: null };
+      ? { id: "job-12345678", status: "queued" }
+      : { id: "job-12345678", status: "completed", images: ["https://media.vexusn.test/v1/assets/job-12345678/output.png"], video: null };
     return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
@@ -99,10 +99,10 @@ test("VEXUSN Media Engine submits a model job and polls same-origin generated as
     assert.equal(requests[0].body.task, "text-to-image");
     assert.equal(requests[0].body.model, "Qwen/Qwen-Image");
     const status = await mediaStatus(started.job, "user-123");
-    assert.equal(requests[1].url, "https://media.vexusn.test/v1/generations/job_12345678");
+    assert.equal(requests[1].url, "https://media.vexusn.test/v1/generations/job-12345678");
     assert.equal(requests[1].authorization, "Bearer test-worker-token");
     assert.equal(status.status, "completed");
-    assert.deepEqual(status.images, ["https://media.vexusn.test/v1/assets/job_12345678/output.png"]);
+    assert.deepEqual(status.images, ["https://media.vexusn.test/v1/assets/job-12345678/output.png"]);
     assert.equal(status.video, null);
     await assert.rejects(mediaStatus(started.job, "another-user"), error => error.status === 403);
   } finally {
@@ -130,7 +130,7 @@ test("VEXUSN Media Engine rejects asset URLs outside its configured origin", asy
   try {
     const started = { job: "" };
     const { startMedia: start } = await import("../ai-providers.mjs?gateway-test");
-    globalThis.fetch = async () => new Response(JSON.stringify({ id: "job_87654321", status: "queued" }), { status: 202, headers: { "content-type": "application/json" } });
+    globalThis.fetch = async () => new Response(JSON.stringify({ id: "job-87654321", status: "queued" }), { status: 202, headers: { "content-type": "application/json" } });
     started.job = (await start("A landscape", "image", "user-456")).job;
     globalThis.fetch = async () => new Response(JSON.stringify({
       status: "completed",
