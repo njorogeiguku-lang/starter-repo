@@ -15,7 +15,7 @@ The Vercel Preview deployment is configured, but the full customer journey is no
 
 ## Production readiness boundary
 
-This is a production-oriented foundation, not a compliance certification or a fully verified commercial service. Paystack has been removed. Platform subscription checkout is disabled, and Pesapal storefront checkout remains sandbox-only until the real callback and settlement flow is verified. Team invitations, enterprise SSO, formal privacy/legal documents, and independent security review are still required before handling sensitive client records. Each account gets its own workspace; team sharing is not implemented yet. OpenAI drafting uses `store: false`, which is not a zero-retention guarantee.
+This is a production-oriented foundation, not a compliance certification or a fully verified commercial service. Paystack has been removed. Platform subscription checkout is disabled, and Pesapal storefront checkout remains sandbox-only until the real callback and settlement flow is verified. The AI provider is not configured, and image/video generation is not implemented in this text-first build. Team invitations, enterprise SSO, formal privacy/legal documents, and independent security review are still required before handling sensitive client records. Each account gets its own workspace; team sharing is not implemented yet. OpenAI drafting uses `store: false`, which is not a zero-retention guarantee.
 
 See [PRODUCT_PLAN.md](PRODUCT_PLAN.md) for the product and revenue plan.
 
