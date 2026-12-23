@@ -653,6 +653,9 @@ const server = createServer(async (req, res) => {
         const stores = await storeResponse.json().catch(() => []);
         const store = storeResponse.ok && Array.isArray(stores) ? stores[0] : null;
         if (!store) return json(res, 404, { error: 'This storefront is not available.' });
+        if (SUPABASE_SERVICE_ROLE_KEY && PESAPAL_CONFIGURED) {
+          await supabaseAdminRest('rpc/release_vexusn_expired_stock_reservations', { method: 'POST', body: {} }).catch(() => {});
+        }
         const productResponse = await fetch(`${SUPABASE_URL}/rest/v1/products?select=id,slug,name,description,image_urls,price_minor,currency,inventory_count&workspace_id=eq.${encodeURIComponent(store.workspace_id)}&is_published=eq.true&order=created_at.desc&limit=100`, { headers, signal: controller.signal });
         const products = await productResponse.json().catch(() => []);
         if (!productResponse.ok || !Array.isArray(products)) return json(res, 502, { error: 'Could not load this store’s products.' });
@@ -751,6 +754,11 @@ const server = createServer(async (req, res) => {
         });
         const attempt = attemptResult.ok && Array.isArray(attemptResult.data) ? attemptResult.data[0] : null;
         if (!attempt?.id) return json(res, 409, { error: 'A payment attempt is already being prepared. Refresh before trying again.' });
+        const reservation = await supabaseAdminRest('rpc/reserve_vexusn_store_order_stock', { method: 'POST', body: { p_order_id: order.id } });
+        if (!reservation.ok || !['reserved','already_reserved'].includes(reservation.data?.status)) {
+          await supabaseAdminRest(`store_payment_attempts?id=eq.${encodeURIComponent(attempt.id)}`, { method: 'PATCH', body: { status: 'failed', updated_at: new Date().toISOString() }, prefer: 'return=minimal' }).catch(() => {});
+          return json(res, 409, { error: 'Stock could not be reserved for this order. Refresh the store and try again.' });
+        }
         try {
           const callback = new URL('/api/public/store/pesapal/return', PESAPAL_SITE_URL + '/');
           callback.searchParams.set('OrderMerchantReference', order.order_number);
@@ -778,6 +786,9 @@ const server = createServer(async (req, res) => {
           return json(res, 201, { redirectUrl: submitted.redirectUrl, orderNumber: order.order_number });
         } catch (error) {
           const nextStatus = error?.code === 'PESAPAL_NETWORK_ERROR' ? 'unknown' : 'failed';
+          if (nextStatus === 'failed') {
+            await supabaseAdminRest('rpc/release_vexusn_store_order_stock', { method: 'POST', body: { p_order_id: order.id } }).catch(() => {});
+          }
           await supabaseAdminRest(`store_payment_attempts?id=eq.${encodeURIComponent(attempt.id)}`, { method: 'PATCH', body: { status: nextStatus, updated_at: new Date().toISOString() }, prefer: 'return=minimal' }).catch(() => {});
           console.warn('Pesapal sandbox order submission failed', error.code || error.name || 'Error');
           return json(res, 502, { error: nextStatus === 'unknown' ? 'Pesapal may have received this request. Do not retry the same order; wait for its notification or contact the seller.' : 'Pesapal could not prepare checkout. Please create a fresh order request and try again.' });
