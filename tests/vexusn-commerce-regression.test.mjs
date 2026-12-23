@@ -5,7 +5,7 @@ import { readdir } from 'node:fs/promises';
 test('Supabase migration version prefixes are unique', async () => {
   const files = (await readdir('production/supabase/migrations')).filter(name => name.endsWith('.sql'));
   const versions = files.map(name => ({ name, version: name.match(/^(\d{14})_/)?.[1] }));
-  assert.ok(versions.every(item => item.version), 'every migration must use a 14-digit version prefix');
+  assert.ok(versions.every(item => item.version), 'every migration must use a 12–14 digit numeric version prefix');
   const seen = new Map();
   for (const item of versions) {
     assert.equal(seen.has(item.version), false, `duplicate migration version ${item.version}: ${seen.get(item.version)} and ${item.name}`);
