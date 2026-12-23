@@ -53,12 +53,12 @@ test('Vercel adapter restores the original API path and preserves query paramete
   assert.match(res.headers['content-security-policy'], /default-src 'self'/);
 });
 
-test('unknown API paths fail closed with 404', async () => {
+test('unknown API paths are blocked before route dispatch when no session exists', async () => {
   const req = request('/api/handler?__vexusn_path=%2Fapi%2Fnot-a-real-route');
   const res = responseRecorder();
   await handler(req, res);
-  assert.equal(res.status, 404);
-  assert.equal(JSON.parse(res.body).error, 'Not found.');
+  assert.equal(res.status, 401);
+  assert.equal(JSON.parse(res.body).error, 'Sign in to continue.');
 });
 
 test('mutating requests without a same-origin Origin header are rejected', async () => {
