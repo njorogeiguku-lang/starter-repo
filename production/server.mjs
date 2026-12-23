@@ -754,7 +754,12 @@ const server = createServer(async (req, res) => {
           if (!ledger.ok) return json(res, 502, { error: 'Could not load your commission ledger.' });
           commissions.push(...(ledger.data || []).map(item => ({ ...item, affiliate_id: affiliate.id })));
         }
-        return json(res, 200, { affiliates: mine.data || [], commissions });
+        const profiles = [];
+        for (const affiliate of mine.data || []) {
+          const store = await supabaseRest(`storefronts?select=slug,display_name&workspace_id=eq.${encodeURIComponent(affiliate.workspace_id)}&is_active=eq.true&limit=1`, session);
+          profiles.push({ ...affiliate, store_slug: store.ok ? store.data?.[0]?.slug || null : null, store_name: store.ok ? store.data?.[0]?.display_name || null : null });
+        }
+        return json(res, 200, { affiliates: profiles, commissions });
       }
       const body = await readJson(req);
       const slug = typeof body.storeSlug === 'string' ? body.storeSlug.trim().toLowerCase() : '';
