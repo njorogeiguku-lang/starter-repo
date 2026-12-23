@@ -607,6 +607,27 @@ const server = createServer(async (req, res) => {
         return json(res, 200, { storefront: store, products });
       } finally { clearTimeout(timer); }
     }
+    if (req.method === 'POST' && path === '/api/referrals/track') {
+      if (!SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Referral tracking is not configured yet.' });
+      if (!limited(publicStoreAttempts, req, 30, 60_000)) return json(res, 429, { error: 'Too many referral requests. Try again shortly.' });
+      const body = await readJson(req);
+      const code = typeof body.code === 'string' ? body.code.trim() : '';
+      const storeSlug = typeof body.storeSlug === 'string' ? body.storeSlug.trim().toLowerCase() : '';
+      if (!/^[A-Za-z0-9_-]{6,40}$/.test(code) || !/^[a-z0-9][a-z0-9-]{2,47}$/.test(storeSlug)) return json(res, 400, { error: 'Invalid referral link.' });
+      try {
+        const affiliateResult = await supabaseAdminRest(`affiliates?select=id,workspace_id&referral_code=eq.${encodeURIComponent(code)}&is_active=eq.true&limit=1`);
+        const affiliate = affiliateResult.ok && Array.isArray(affiliateResult.data) ? affiliateResult.data[0] : null;
+        if (!affiliate) return json(res, 404, { error: 'This referral link is no longer active.' });
+        const storeResult = await supabaseAdminRest(`storefronts?select=id&workspace_id=eq.${encodeURIComponent(affiliate.workspace_id)}&slug=eq.${encodeURIComponent(storeSlug)}&is_active=eq.true&limit=1`);
+        if (!storeResult.ok || !storeResult.data?.[0]) return json(res, 404, { error: 'This storefront is not available.' });
+        const saved = await supabaseAdminRest('referral_events', { method: 'POST', body: { workspace_id: affiliate.workspace_id, affiliate_id: affiliate.id, event_type: 'click' }, prefer: 'return=minimal' });
+        if (!saved.ok) return json(res, 502, { error: 'Could not record this referral visit.' });
+        return json(res, 202, { tracked: true });
+      } catch (error) {
+        console.warn('Referral tracking failed', error.name || 'Error');
+        return json(res, 503, { error: 'Referral tracking is temporarily unavailable.' });
+      }
+    }
     if (AUTH_CONFIGURED && !currentSession) {
       if (req.method === 'GET' && ['/', '/index.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/login' }); return res.end(); }
       if (req.method === 'GET' && path.startsWith('/api/')) return json(res, 401, { error: 'Sign in to continue.' });
