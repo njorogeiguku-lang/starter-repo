@@ -74,11 +74,16 @@ test('public entry opens the VEXUSN workspace without authentication', async () 
   assert.match(html, /AI Project Builder/);
 });
 
-test('legacy sign-in and sign-up URLs redirect to the public workspace', async () => {
-  for (const route of ['/login', '/login.html', '/signup']) {
+test('legacy sign-in URLs redirect while account and sign-up pages remain reachable', async () => {
+  for (const route of ['/login', '/login.html']) {
     const response = await fetch(`${baseUrl}${route}`, { redirect: 'manual' });
     assert.equal(response.status, 302, `${route} should redirect`);
     assert.equal(response.headers.get('location'), '/');
+  }
+  for (const route of ['/account', '/signup']) {
+    const response = await fetch(`${baseUrl}${route}`);
+    assert.equal(response.status, 200, `${route} should serve the account page`);
+    assert.match(await response.text(), /Create your workspace|Welcome back/);
   }
 });
 
