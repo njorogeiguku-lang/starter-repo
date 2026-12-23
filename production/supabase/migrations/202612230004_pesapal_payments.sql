@@ -56,7 +56,7 @@ declare
 begin
   if p_tracking_id is null or p_merchant_reference is null
      or p_status_code not in (0,1,2,3) or p_amount is null
-     or p_amount <= 0 or p_currency !~ '^[A-Z]{3}$' then
+     or p_amount <= 0 or p_currency is null or p_currency !~ '^[A-Z]{3}$' then
     raise exception 'Invalid Pesapal payment status payload.';
   end if;
 
@@ -164,7 +164,7 @@ begin
       end if;
     end if;
     return jsonb_build_object('status','completed','order_id',v_order.id);
-  else
+  elsif p_status_code = 3 then
     if v_attempt.status = 'completed' then
       update public.products p
         set inventory_count = p.inventory_count + i.quantity, updated_at = now()
@@ -183,6 +183,8 @@ begin
       set tracking_id = p_tracking_id, status = 'reversed', updated_at = now()
       where id = v_attempt.id;
     return jsonb_build_object('status','reversed');
+  else
+    raise exception 'Unsupported Pesapal status code.';
   end if;
 end;
 $$;
