@@ -26,8 +26,9 @@ function setMode(next){
   passwordInput.placeholder=reset||signup?'At least 12 characters':'Enter your password';
   submitButton.textContent=signup?'Create account':recovery?'Send reset link':reset?'Save new password':'Sign in';
   forgotButton.hidden=signup||recovery||reset;
-  if(switchCopy)switchCopy.hidden=signup||recovery||reset;
-  if(signupLink)signupLink.href='/signup';
+  if(switchCopy)switchCopy.hidden=recovery||reset;
+  if(signupLink){signupLink.href=signup?'/login':'/signup';signupLink.textContent=signup?'Sign in →':'Create an account →';}
+  if(switchCopy&&switchCopy.firstChild)switchCopy.firstChild.textContent=signup?'Already have a VEXUSN account? ':'New to VEXUSN? ';
   toggleButton.hidden=!recovery&&!reset;
   toggleButton.textContent='Back to sign in';
   document.querySelector('.auth-divider').hidden=recovery||reset;
