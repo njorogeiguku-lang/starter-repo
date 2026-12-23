@@ -22,3 +22,7 @@ services:
         sync: false
       - key: OPENAI_MODEL
         value: gpt-6-astra
+      - key: VEXUSN_GENERATION_API_URL
+        sync: false
+      - key: VEXUSN_GENERATION_API_TOKEN
+        sync: false
