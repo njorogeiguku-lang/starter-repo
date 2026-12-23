@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { providerStatus, generateText, startMedia, mediaStatus } from './ai-providers.mjs';
 import { isIP } from 'node:net';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -270,7 +271,8 @@ const handleRequest = async (req, res) => {
     if (req.method === 'GET' && ['/account', '/signup'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/auth/callback', '/auth/reset'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
+    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Object.values(providerStatus()).some(item => item.configured), providers: providerStatus(), billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
+    if (req.method === 'GET' && path === '/api/ai/providers') return json(res, 200, { providers: providerStatus() });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
@@ -384,8 +386,24 @@ const handleRequest = async (req, res) => {
         return json(res, 200, { saved: true });
       } catch (error) { console.warn('Workspace data save failed', error.name || 'Error'); return json(res, error.status || 502, { error: error.status ? error.message : 'Could not save your cloud workspace. Please retry.' }); }
     }
+    if (req.method === 'POST' && path === '/api/media/start') {
+      if (!AUTH_CONFIGURED || !currentSession) return json(res, 401, { error: 'Sign in to use paid image and video generation.' });
+      if (!limited(generationAttempts, req, 3, 10 * 60_000)) return json(res, 429, { error: 'Media generation is temporarily limited. Try again later.' });
+      try {
+        const body = await readJson(req), kind = body.kind === 'video' ? 'video' : 'image';
+        const result = await startMedia(body.prompt, kind, currentSession.user.id);
+        return json(res, 202, result);
+      } catch (error) { return json(res, error.status || 502, { error: error.status ? error.message : 'Could not start media generation.' }); }
+    }
+    if (req.method === 'GET' && path === '/api/media/status') {
+      if (!AUTH_CONFIGURED || !currentSession) return json(res, 401, { error: 'Sign in to view media generation jobs.' });
+      try {
+        const result = await mediaStatus(url.searchParams.get('job'), currentSession.user.id);
+        return json(res, 200, result);
+      } catch (error) { return json(res, error.status || 502, { error: error.status ? error.message : 'Could not check media generation.' }); }
+    }
     if (req.method === 'POST' && path === '/api/chat') {
-      if (!API_KEY) return json(res, 503, { error: 'The VEXUSN assistant is not configured yet. Add OPENAI_API_KEY to the server environment.' });
+      if (!Object.values(providerStatus()).some(item => item.configured)) return json(res, 503, { error: 'No AI provider is configured. Add an OpenAI, Claude, or Gemini API key in Vercel settings.' });
       if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
       try {
         const body = await readJson(req);
@@ -395,16 +413,12 @@ const handleRequest = async (req, res) => {
           return { role: item.role, content: item.content.trim() };
         });
         if (messages.at(-1).role !== 'user' || messages.reduce((sum, item) => sum + item.content.length, 0) > 48_000) return json(res, 400, { error: 'The latest message must be from you, and the conversation must be under 48,000 characters.' });
-        const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 45_000);
-        try {
-          const result = await fetch('https://api.openai.com/v1/responses', { method: 'POST', signal: controller.signal, headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: MODEL, store: false, max_output_tokens: 1600, instructions: 'You are VEXUSN, a clear and helpful AI workspace assistant. Help with research, writing, summaries, planning, math, coding, business questions, and everyday work. Be accurate, state uncertainty, and do not claim to have accessed files or integrations unless the user supplied their contents. Keep responses readable in plain text.', input: messages }) });
-          const response = await result.json().catch(() => ({}));
-          if (!result.ok) { console.warn('Assistant provider request failed', result.status, response.error?.code || response.error?.type || 'no_code'); const failure = openAiFailure(result.status, response, 'chat'); return json(res, failure.status || 502, { error: failure.message }); }
-          const reply = response.output_text || (response.output || []).flatMap(item => item.type === 'message' ? (item.content || []).filter(part => part.type === 'output_text').map(part => part.text) : []).join('');
-          if (typeof reply !== 'string' || !reply.trim() || reply.length > 24_000) throw new Error('Invalid assistant response.');
-          return json(res, 200, { reply, usage: Number(response.usage?.total_tokens) || 0 });
-        } finally { clearTimeout(timer); }
-      } catch (error) { console.warn('Assistant request failed', error.name || 'Error', error.status || 'no_status'); return json(res, error.status || 502, { error: error.status ? error.message : 'The assistant could not respond. Please try again.' }); }
+        const result = await generateText(messages, typeof body.provider === 'string' ? body.provider : 'auto');
+        return json(res, 200, result);
+      } catch (error) {
+        console.warn('AI assistant request failed', error.name || 'Error', error.status || 'no_status');
+        return json(res, error.status || 502, { error: error.status ? error.message : 'The assistant could not respond. Please try again.' });
+      }
     }
     if (req.method === 'POST' && path === '/api/generate') {
       if (!API_KEY) return json(res, 503, { error: 'AI drafting is not configured.' });
