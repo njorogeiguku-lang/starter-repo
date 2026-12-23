@@ -107,6 +107,23 @@ after(async () => {
   if (auth?.listening) await new Promise(resolve => auth.close(resolve));
 });
 
+test('configured authentication keeps the public workspace open for signed-out visitors', async () => {
+  const session = await fetch(`${baseUrl}/api/session`);
+  assert.equal(session.status, 200);
+  const data = await session.json();
+  assert.equal(data.authRequired, true);
+  assert.equal(data.authenticated, false);
+  assert.equal(data.user, null);
+
+  const workspace = await fetch(baseUrl);
+  assert.equal(workspace.status, 200);
+  assert.match(await workspace.text(), /What are we building today/);
+
+  const account = await fetch(`${baseUrl}/account`);
+  assert.equal(account.status, 200);
+  assert.match(await account.text(), /Welcome back/);
+});
+
 test('registration creates a Supabase user and requires email verification', async () => {
   const response = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
