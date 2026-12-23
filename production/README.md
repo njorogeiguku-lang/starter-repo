@@ -21,10 +21,9 @@ Push this production app and the root `render.yaml` to a private GitHub reposito
 
 In Render, create a Blueprint from the repository. Enter these environment values when prompted:
 
-- `SUPABASE_URL`: project URL from Supabase.
-- `SUPABASE_ANON_KEY`: project public/anon key.
-- `OPENAI_API_KEY`: set only in Render's secret settings. AI requests are sent from this server; API usage may incur separate charges.
-- `VEXUSN_SESSION_SECRET`: Render generates this value from the Blueprint.
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY`: required together to enable account registration, sign-in, and private cloud storage. If both are omitted, the public demo workspace still starts, but account and cloud-storage features stay unavailable. A partial Supabase configuration intentionally prevents public startup.
+- `OPENAI_API_KEY`: required for live AI generation; set it only in Render's secret settings. AI requests are sent from this server and API usage may incur separate charges. Without it, the workspace remains visible in template/demo mode.
+- `VEXUSN_SESSION_SECRET`: Render generates this value from the Blueprint; it is required when Supabase authentication is enabled.
 - `NODE_ENV`, `HOST`, and `OPENAI_MODEL` are provided by `render.yaml`.
 
 Render exposes `RENDER_EXTERNAL_URL` for verification and email links. After the service URL exists, add it to Supabase's allowed auth redirect URLs and site URL, then redeploy. Do not publish until the health check passes and all authentication flows work.
