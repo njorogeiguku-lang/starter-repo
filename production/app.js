@@ -173,6 +173,43 @@ async function sendAssistantMessage(value) {
     note.textContent = error.message || 'The assistant is unavailable right now.';
   } finally { assistantBusy = false; button.disabled = false; input.disabled = false; input.focus(); }
 }
+async function loadStoreOrders(products=[]) {
+  const host=document.getElementById('store-orders'),select=document.getElementById('order-product');
+  const published=products.filter(product=>product.is_published);
+  select.replaceChildren(new Option(published.length?'Choose a published product':'Publish a product first',''));
+  for(const product of published)select.add(new Option(product.name+' · '+(product.currency||'KES')+' '+(Number(product.price_minor)/100).toFixed(2),product.id));
+  try{
+    const response=await fetch('/api/store-orders',{credentials:'same-origin'}),data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||'Could not load orders.');
+    if(!data.orders?.length){host.innerHTML='<div class="empty-state"><span>▤</span><strong>No orders yet.</strong><br>Create a pending order above.</div>';return;}
+    host.replaceChildren();
+    for(const order of data.orders){
+      const card=document.createElement('article');card.className='store-order-card';
+      const top=document.createElement('div');top.className='store-order-top';
+      const title=document.createElement('strong');title.textContent=order.order_number;
+      const status=document.createElement('span');status.className='store-product-status '+(order.status==='paid'?'published':'');status.textContent=order.status;
+      top.append(title,status);card.append(top);
+      const details=document.createElement('p');details.className='store-order-meta';details.textContent=(order.buyer_label||'Customer')+(order.buyer_contact?' · '+order.buyer_contact:'')+' · '+new Date(order.created_at).toLocaleString();card.append(details);
+      const list=document.createElement('ul');list.className='store-order-lines';
+      for(const line of order.items||[]){const li=document.createElement('li');li.textContent=line.product_name+' × '+line.quantity+' — '+moneyMinor(line.line_total_minor,order.currency);list.append(li);}
+      card.append(list);
+      const total=document.createElement('strong');total.className='store-order-total';total.textContent='Total: '+moneyMinor(order.total_minor,order.currency);card.append(total);
+      if(order.status==='pending'){const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary-button';cancel.textContent='Cancel order';cancel.addEventListener('click',async()=>{cancel.disabled=true;try{const r=await fetch('/api/store-orders/'+encodeURIComponent(order.id),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'cancelled'})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not cancel order.');await loadStoreOrders(products);}catch(error){notify(error.message);cancel.disabled=false;}});card.append(cancel);}
+      host.append(card);
+    }
+  }catch(error){host.textContent=error.message||'Orders could not be loaded.';}
+}
+function moneyMinor(minor,currency){try{return new Intl.NumberFormat(undefined,{style:'currency',currency}).format(Number(minor)/100);}catch{return currency+' '+(Number(minor)/100).toFixed(2);}}
+async function createManualOrder(event){
+ event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('order-feedback');
+ button.disabled=true;feedback.textContent='Creating pending order…';
+ try{
+  const response=await fetch('/api/store-orders',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({buyerLabel:document.getElementById('order-buyer-name').value.trim(),buyerContact:document.getElementById('order-buyer-contact').value.trim(),items:[{productId:document.getElementById('order-product').value,quantity:Number(document.getElementById('order-quantity').value)}]})});
+  const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not create order.');
+  feedback.textContent='Created '+result.order.order_number+' as a pending order. No payment was collected.';form.reset();document.getElementById('order-quantity').value='1';await loadStore();
+ }catch(error){feedback.textContent=error.message||'Could not create order.';}
+ finally{button.disabled=false;}
+}
 async function loadStore() {
   const feedback=document.getElementById('store-feedback'), list=document.getElementById('store-products');
   try {
@@ -189,7 +226,7 @@ async function loadStore() {
     document.getElementById('store-description').value=store?.description||'';
     document.getElementById('store-logo').value=store?.logo_url||'';
     document.getElementById('store-active').checked=Boolean(store?.is_active);
-    renderStoreProducts(productsData.products||[]);
+    renderStoreProducts(productsData.products||[]); await loadStoreOrders(productsData.products||[]);
     if(feedback)feedback.textContent='';
   } catch(error) {
     if(feedback)feedback.textContent=error.message||'Store settings could not be loaded.';
@@ -261,6 +298,8 @@ document.getElementById('store-settings-form').addEventListener('submit',saveSto
 document.getElementById('agent-product-form').addEventListener('submit',createProductWithAgent);
 document.getElementById('product-create-form').addEventListener('submit',createStoreProduct);
 document.getElementById('refresh-products').onclick=loadStore;
+document.getElementById('manual-order-form').addEventListener('submit',createManualOrder);
+document.getElementById('refresh-orders').onclick=loadStore;
 document.getElementById('product-name').addEventListener('input',event=>{const slug=document.getElementById('product-slug');if(!slug.dataset.edited)slug.value=event.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});
 document.getElementById('product-slug').addEventListener('input',event=>{event.target.dataset.edited='true';});
 document.getElementById('store-name').addEventListener('input',event=>{const slug=document.getElementById('store-slug');if(!slug.dataset.edited)slug.value=event.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});
