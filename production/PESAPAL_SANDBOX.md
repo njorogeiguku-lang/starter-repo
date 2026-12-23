@@ -32,7 +32,7 @@ The script registers `/api/public/store/pesapal/ipn` as a GET notification endpo
 5. The return URL and IPN endpoint both call Pesapal's transaction-status API.
 6. The database settlement RPC checks tracking ID, merchant reference, amount, currency and provider status before changing the order.
 7. Only `status_code = 1` can mark the order paid and deduct stock. Failed payments remain unpaid. Reversals restore tracked stock and reverse affiliate commission entries. Duplicate notifications are idempotent.
-8. If payment succeeded but inventory is no longer available, the attempt is placed in `review`; the system does not silently fulfil an oversold order.
+8. Stock is reserved atomically for 20 minutes before redirecting to Pesapal. Failed payments and definite checkout failures release the reservation; expired reservations are released during storefront visits or the next reservation attempt. If payment arrives after expiry or a product becomes unavailable, the attempt is placed in `review`; the system does not silently fulfil an oversold order.
 
 The existing Paystack **platform subscription** billing endpoints are unchanged and remain separate from customer storefront checkout.
 
