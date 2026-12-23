@@ -24,5 +24,11 @@ jobs:
           node --check production/app.js
           node --check production/login.js
           node --check production/billing.js
+      - name: Check private GPU worker Python syntax
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile worker source
+        run: python -m py_compile production/generation-worker/app.py
       - name: Run VEXUSN server smoke tests
         run: node --test production/tests/*.test.mjs
