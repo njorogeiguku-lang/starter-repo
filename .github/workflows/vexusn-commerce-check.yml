@@ -42,3 +42,6 @@ jobs:
             grep -q "create table if not exists public.$table" production/supabase/migrations/202612230001_commerce_foundation.sql
           done
           grep -q "create policy affiliates_self_enroll" production/supabase/migrations/202612230002_affiliate_self_enrollment.sql
+          grep -q "create or replace function public.create_vexusn_store_order" production/supabase/migrations/202612230003_store_orders.sql
+          grep -q "inventoryCount" production/server.mjs
+          grep -q "data-product-stock-save" production/app.js
