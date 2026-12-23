@@ -58,17 +58,17 @@ async function refreshAiStatus() {
   try {
     const response=await fetch('/api/health'), health=await response.json();
     aiAvailable=Boolean(response.ok&&health.aiAvailable);
-    label.textContent=aiAvailable?'MULTI-MODEL AI READY':'AI PROVIDERS NOT CONNECTED';
+    label.textContent=aiAvailable?'MULTI-MODEL AI CONFIGURED':'AI PROVIDERS NOT CONNECTED';
     dot.style.background=aiAvailable?'#168cff':'#d8aa70';
     if(mediaNote) mediaNote.textContent=health.mediaAvailable
-      ? 'VEXUSN Media Engine is connected. Generation requests use our configured open-source model worker.'
+      ? 'VEXUSN Media Engine is configured. The private worker must still pass a live generation test.'
       : 'VEXUSN Media Engine is not connected yet. Its private GPU worker must be deployed and configured before image or video generation can run.';
     const providers=health.providers||{};
     for(const select of [document.getElementById('studio-provider'),document.getElementById('assistant-provider')]) if(select){
       for(const option of select.options){
         if(option.value==='auto') continue;
         const status=providers[option.value];
-        option.textContent=(option.value==='openai'?'ChatGPT':option.value==='claude'?'Claude':'Gemini')+(status?.configured?' · connected':status?.needsModel?' · model needed':' · connect key');
+        option.textContent=(option.value==='openai'?'ChatGPT':option.value==='claude'?'Claude':'Gemini')+(status?.configured?' · configured':status?.needsModel?' · model needed':' · connect key');
       }
     }
   } catch {
