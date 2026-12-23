@@ -43,11 +43,16 @@ after(() => {
   if (child && child.exitCode === null) child.kill('SIGTERM');
 });
 
-test('health endpoint remains responsive under concurrent requests', async () => {
-  const responses = await Promise.all(Array.from({ length: 60 }, () => fetch(`${baseUrl}/api/health`)));
-  assert.ok(responses.every(response => response.status === 200));
-  const payloads = await Promise.all(responses.map(response => response.json()));
-  assert.ok(payloads.every(payload => payload.ok === true && payload.authRequired === true));
+test('health endpoint survives 1,000 requests in repeated concurrent bursts', async () => {
+  let total = 0;
+  for (let wave = 0; wave < 5; wave++) {
+    const responses = await Promise.all(Array.from({ length: 200 }, () => fetch(`${baseUrl}/api/health`)));
+    assert.ok(responses.every(response => response.status === 200), `wave ${wave + 1} returned a non-200 response`);
+    const payloads = await Promise.all(responses.map(response => response.json()));
+    assert.ok(payloads.every(payload => payload.ok === true && payload.authRequired === true));
+    total += responses.length;
+  }
+  assert.equal(total, 1000);
 });
 
 test('security headers are present on API responses', async () => {
