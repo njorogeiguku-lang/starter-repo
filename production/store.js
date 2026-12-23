@@ -1,8 +1,36 @@
 const slug=location.pathname.split('/').filter(Boolean).at(-1)||'';
 const referralCode=new URLSearchParams(location.search).get('ref')||'';
 const grid=document.getElementById('product-grid');
+const cart=new Map();
+let storeCurrency='KES';
 function textNode(tag,value,className){const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;return node;}
 function money(minor,currency){try{return new Intl.NumberFormat(undefined,{style:'currency',currency}).format(Number(minor)/100);}catch{return currency+' '+(Number(minor)/100).toFixed(2);}}
+function cartQuantity(){return [...cart.values()].reduce((sum,item)=>sum+item.quantity,0);}
+function updateCartBadge(){document.getElementById('cart-count').textContent=String(cartQuantity());}
+function renderCart(){
+ const items=document.getElementById('cart-items'),subtotal=document.getElementById('cart-subtotal');items.replaceChildren();
+ if(!cart.size){items.append(textNode('p','Your cart is empty.','cart-empty'));subtotal.textContent=money(0,storeCurrency);updateCartBadge();return;}
+ let total=0;
+ for(const item of cart.values()){
+  total+=item.price_minor*item.quantity;
+  const line=textNode('div',null,'cart-line'),info=textNode('div',null),name=textNode('strong',item.name),price=textNode('small',money(item.price_minor,item.currency)+' each');
+  info.append(name,price);
+  const controls=textNode('div',null,'cart-controls');
+  const minus=textNode('button','−');minus.type='button';minus.setAttribute('aria-label','Decrease '+item.name);minus.addEventListener('click',()=>changeQuantity(item.id,-1));
+  const count=textNode('span',String(item.quantity));
+  const plus=textNode('button','+');plus.type='button';plus.setAttribute('aria-label','Increase '+item.name);plus.disabled=Number.isInteger(item.inventory_count)&&item.quantity>=item.inventory_count;plus.addEventListener('click',()=>changeQuantity(item.id,1));
+  const remove=textNode('button','Remove','remove-item');remove.type='button';remove.addEventListener('click',()=>{cart.delete(item.id);renderCart();});
+  controls.append(minus,count,plus,remove);line.append(info,controls);items.append(line);
+ }
+ subtotal.textContent=money(total,storeCurrency);updateCartBadge();
+}
+function changeQuantity(id,delta){const item=cart.get(id);if(!item)return;const next=item.quantity+delta;if(next<1)cart.delete(id);else if(!Number.isInteger(item.inventory_count)||next<=item.inventory_count)item.quantity=next;renderCart();}
+function addToCart(product,button){
+ const current=cart.get(product.id);
+ if(current){if(Number.isInteger(product.inventory_count)&&current.quantity>=product.inventory_count)return;current.quantity++;}
+ else cart.set(product.id,{id:product.id,name:product.name,price_minor:product.price_minor,currency:product.currency,inventory_count:product.inventory_count,quantity:1});
+ button.textContent='Added';renderCart();setTimeout(()=>{button.textContent='Add to cart';},900);
+}
 function render(store,products){
  document.title=store.display_name+' | VEXUSN';
  document.getElementById('store-name').textContent=store.display_name;
@@ -10,6 +38,7 @@ function render(store,products){
  const logo=document.getElementById('store-logo');
  if(store.logo_url){const img=document.createElement('img');img.src=store.logo_url;img.alt=store.display_name+' logo';logo.replaceChildren(img);}
  document.getElementById('product-count').textContent=products.length+' product'+(products.length===1?'':'s');
+ const currencies=new Set(products.map(p=>p.currency));storeCurrency=currencies.size===1?[...currencies][0]:'KES';
  grid.replaceChildren();
  if(!products.length){grid.append(textNode('p','This store has not published any products yet.','loading-card'));return;}
  for(const product of products){
@@ -22,8 +51,10 @@ function render(store,products){
   details.append(textNode('h3',product.name),textNode('p',product.description||'','product-description'),textNode('strong',money(product.price_minor,product.currency),'product-price'));
   if(product.inventory_count===0)details.append(textNode('span','Out of stock','stock-label'));
   else if(Number.isInteger(product.inventory_count))details.append(textNode('span',product.inventory_count+' available','stock-label'));
+  const add=textNode('button',product.inventory_count===0?'Out of stock':'Add to cart','add-to-cart');add.type='button';add.disabled=product.inventory_count===0;add.addEventListener('click',()=>addToCart(product,add));details.append(add);
   card.append(media,details);grid.append(card);
  }
+ renderCart();
 }
 async function load(){
  if(!/^[a-z0-9][a-z0-9-]{2,47}$/.test(slug)){grid.replaceChildren(textNode('p','This store address is not valid.','loading-card'));return;}
@@ -37,4 +68,7 @@ async function load(){
   render(result.storefront,result.products||[]);
  }catch(error){document.getElementById('store-name').textContent='Store unavailable';grid.replaceChildren(textNode('p',error.message||'Please try again later.','loading-card'));}
 }
+document.getElementById('cart-toggle').addEventListener('click',()=>document.getElementById('cart-dialog').showModal());
+document.getElementById('cart-close').addEventListener('click',()=>document.getElementById('cart-dialog').close());
+document.getElementById('cart-dialog').addEventListener('click',event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
 load();
