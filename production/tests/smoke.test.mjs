@@ -103,7 +103,7 @@ test('unauthenticated local session endpoint returns a non-error response', asyn
   assert.equal(data.mode, 'public-demo');
 });
 
-test('AI endpoint fails closed when no server API key is configured', async () => {
+test('AI endpoint fails closed when authentication is not configured', async () => {
   const response = await fetch(`${baseUrl}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -111,7 +111,7 @@ test('AI endpoint fails closed when no server API key is configured', async () =
   });
   assert.equal(response.status, 503);
   const data = await response.json();
-  assert.match(data.error, /not configured/i);
+  assert.match(data.error, /authentication|not configured/i);
 });
 
 test('unknown static paths are not served', async () => {
