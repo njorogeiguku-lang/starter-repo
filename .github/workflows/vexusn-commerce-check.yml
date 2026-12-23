@@ -19,6 +19,7 @@ jobs:
         run: |
           node --check production/server.mjs
           node --check production/pesapal.mjs
+          node --check production/scripts/register-pesapal-ipn.mjs
           node --check production/app.js
           node --check production/store.js
           node --check production/campaigns.js
@@ -45,4 +46,8 @@ jobs:
           grep -q "create policy affiliates_self_enroll" production/supabase/migrations/202612230002_affiliate_self_enrollment.sql
           grep -q "create or replace function public.create_vexusn_store_order" production/supabase/migrations/202612230003_store_orders.sql
           grep -q "inventoryCount" production/server.mjs
+          grep -q "apply_vexusn_pesapal_status" production/server.mjs
+          grep -q "store_payment_attempts" production/server.mjs
+          grep -q "create table if not exists public.store_payment_attempts" production/supabase/migrations/202612230004_pesapal_payments.sql
+          grep -q "grant execute on function public.apply_vexusn_pesapal_status" production/supabase/migrations/202612230004_pesapal_payments.sql
           grep -q "data-product-stock-save" production/app.js
