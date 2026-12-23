@@ -9,7 +9,7 @@ function inputError(message) {
 }
 function safeUrl(value, label) {
   let parsed;
-  try { parsed = new URL(value); } catch { throw inputError(`${label} must be a valid HTTPS URL.`); }
+  try { parsed = new URL(value); } catch { throw inputError(`${label} must be a public HTTPS URL.`); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) {
     throw inputError(`${label} must be a valid HTTPS URL.`);
   }
