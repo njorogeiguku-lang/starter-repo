@@ -39,6 +39,7 @@ The production folder adds email accounts and Supabase-backed workspaces. Paysta
 | Three-step onboarding, themes, and visible progress | Implemented in the local MVP. |
 | Save at least five hours per week | Not claimed or measured; validate with pilots before using this promise. |
 | AI-generated agency documents | Implemented behind the local server, subject to network access, API access, and API usage charges. The live generation smoke test could not complete in this execution environment. |
+| Image and video generation | Not implemented. Campaign Studio creates text-only campaign drafts; media generation requires a separate provider and an approved usage budget. |
 | Subscription billing | Disabled. No card or bank checkout is available. A separate Pesapal storefront sandbox flow is under verification; recurring subscriptions are not implemented. |
 | TLS 1.3, AES-256 managed storage, OAuth/SAML, RBAC, durable audit logs | Production architecture requirements only; not implemented in this local single-user app. |
 | GDPR/HIPAA compliance and zero data retention | Not established. Provider terms, organization settings, legal applicability, and independent controls require verification. `store: false` is requested for Responses API calls, but is not a zero-retention guarantee. |
