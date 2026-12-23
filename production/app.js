@@ -173,11 +173,29 @@ async function sendAssistantMessage(value) {
     note.textContent = error.message || 'The assistant is unavailable right now.';
   } finally { assistantBusy = false; button.disabled = false; input.disabled = false; input.focus(); }
 }
+function addOrderItemRow(products=[]) {
+  const host=document.getElementById('order-items');
+  if(!host || host.children.length>=30)return;
+  const row=document.createElement('div');row.className='form-row order-item-row';
+  const productField=document.createElement('div');productField.className='field';
+  const label=document.createElement('label');label.textContent='Published product';
+  const select=document.createElement('select');select.className='order-product';select.required=true;
+  select.add(new Option(products.length?'Choose a published product':'Publish a product first',''));
+  for(const product of products.filter(item=>item.is_published))select.add(new Option(product.name+' · '+(product.currency||'KES')+' '+(Number(product.price_minor)/100).toFixed(2),product.id));
+  label.append(select);productField.append(label);
+  const quantityField=document.createElement('div');quantityField.className='field';
+  const quantityLabel=document.createElement('label');quantityLabel.textContent='Quantity';
+  const quantity=document.createElement('input');quantity.type='number';quantity.className='order-quantity';quantity.min='1';quantity.max='100';quantity.step='1';quantity.value='1';quantity.required=true;
+  quantityLabel.append(quantity);quantityField.append(quantityLabel);
+  const remove=document.createElement('button');remove.type='button';remove.className='secondary-button';remove.textContent='Remove item';remove.disabled=host.children.length===0;
+  remove.addEventListener('click',()=>{row.remove();const rows=[...host.children];rows.forEach(item=>{const button=item.querySelector('button');if(button)button.disabled=rows.length===1;});});
+  row.append(productField,quantityField,remove);host.append(row);
+}
 async function loadStoreOrders(products=[]) {
-  const host=document.getElementById('store-orders'),select=document.getElementById('order-product');
+  const host=document.getElementById('store-orders');
   const published=products.filter(product=>product.is_published);
-  select.replaceChildren(new Option(published.length?'Choose a published product':'Publish a product first',''));
-  for(const product of published)select.add(new Option(product.name+' · '+(product.currency||'KES')+' '+(Number(product.price_minor)/100).toFixed(2),product.id));
+  const itemHost=document.getElementById('order-items');
+  if(itemHost && !itemHost.children.length)addOrderItemRow(published);
   try{
     const response=await fetch('/api/store-orders',{credentials:'same-origin'}),data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||'Could not load orders.');
@@ -204,9 +222,13 @@ async function createManualOrder(event){
  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('order-feedback');
  button.disabled=true;feedback.textContent='Creating pending order…';
  try{
-  const response=await fetch('/api/store-orders',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({buyerLabel:document.getElementById('order-buyer-name').value.trim(),buyerContact:document.getElementById('order-buyer-contact').value.trim(),items:[{productId:document.getElementById('order-product').value,quantity:Number(document.getElementById('order-quantity').value)}]})});
+  const rows=[...document.querySelectorAll('#order-items .order-item-row')];
+  const items=rows.map(row=>({productId:row.querySelector('.order-product').value,quantity:Number(row.querySelector('.order-quantity').value)}));
+  if(!items.length || items.some(item=>!item.productId || !Number.isSafeInteger(item.quantity) || item.quantity<1 || item.quantity>100))throw new Error('Choose a published product and a quantity from 1 to 100 for every item.');
+  if(new Set(items.map(item=>item.productId)).size!==items.length)throw new Error('Each product can appear only once. Adjust its quantity instead.');
+  const response=await fetch('/api/store-orders',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({buyerLabel:document.getElementById('order-buyer-name').value.trim(),buyerContact:document.getElementById('order-buyer-contact').value.trim(),items})});
   const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not create order.');
-  feedback.textContent='Created '+result.order.order_number+' as a pending order. No payment was collected.';form.reset();document.getElementById('order-quantity').value='1';await loadStore();
+  feedback.textContent='Created '+result.order.order_number+' as a pending order. No payment was collected.';form.reset();document.getElementById('order-items').replaceChildren();await loadStore();
  }catch(error){feedback.textContent=error.message||'Could not create order.';}
  finally{button.disabled=false;}
 }
