@@ -492,7 +492,7 @@ export async function handleRequest(req, res) {
           const affiliate = affiliates.ok && Array.isArray(affiliates.data) ? affiliates.data[0] : null;
           if (affiliate?.workspace_id === store.workspace_id) affiliateId = affiliate.id;
         }
-        const created = await supabaseAdminRest('rpc/create_vexusn_store_order', { method: 'POST', body: { p_workspace_id: store.workspace_id, p_items: items, p_buyer_label: buyerLabel, p_buyer_contact: buyerContact, p_checkout_request_id: requestId, p_affiliate_id: affiliateId } });
+        const created = await supabaseAdminRest('rpc/create_vexusn_public_store_order', { method: 'POST', body: { p_workspace_id: store.workspace_id, p_items: items, p_buyer_label: buyerLabel, p_buyer_contact: buyerContact, p_checkout_request_id: requestId, p_affiliate_id: affiliateId } });
         const order = created.ok ? created.data : null;
         if (!order?.id || !order.order_number || !Number.isSafeInteger(Number(order.total_minor)) || Number(order.total_minor) < 1 || order.currency !== 'KES') {
           console.warn('Pesapal order creation rejected', created.status);
@@ -582,7 +582,7 @@ export async function handleRequest(req, res) {
           const affiliate = affiliates.ok && Array.isArray(affiliates.data) ? affiliates.data[0] : null;
           if (affiliate?.workspace_id === store.workspace_id) affiliateId = affiliate.id;
         }
-        const created = await supabaseAdminRest('rpc/create_vexusn_store_order', { method: 'POST', body: { p_workspace_id: store.workspace_id, p_items: items, p_buyer_label: buyerLabel, p_buyer_contact: buyerContact, p_checkout_request_id: requestId, p_affiliate_id: affiliateId } });
+        const created = await supabaseAdminRest('rpc/create_vexusn_public_store_order', { method: 'POST', body: { p_workspace_id: store.workspace_id, p_items: items, p_buyer_label: buyerLabel, p_buyer_contact: buyerContact, p_checkout_request_id: requestId, p_affiliate_id: affiliateId } });
         if (!created.ok || !created.data?.id) {
           console.warn('Public store order request rejected', created.status);
           return json(res, created.status === 400 ? 400 : 502, { error: 'We could not submit this order request. Check availability and try again.' });
