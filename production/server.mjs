@@ -653,7 +653,7 @@ const server = createServer(async (req, res) => {
         const stores = await storeResponse.json().catch(() => []);
         const store = storeResponse.ok && Array.isArray(stores) ? stores[0] : null;
         if (!store) return json(res, 404, { error: 'This storefront is not available.' });
-        if (SUPABASE_SERVICE_ROLE_KEY && PESAPAL_CONFIGURED) {
+        if (SUPABASE_SERVICE_ROLE_KEY) {
           await supabaseAdminRest('rpc/release_vexusn_expired_stock_reservations', { method: 'POST', body: {} }).catch(() => {});
         }
         const productResponse = await fetch(`${SUPABASE_URL}/rest/v1/products?select=id,slug,name,description,image_urls,price_minor,currency,inventory_count&workspace_id=eq.${encodeURIComponent(store.workspace_id)}&is_published=eq.true&order=created_at.desc&limit=100`, { headers, signal: controller.signal });
