@@ -77,3 +77,25 @@ test('public Vercel startup refuses to run without Supabase authentication setti
   assert.notEqual(child.status, 0);
   assert.match(child.stderr, /Refusing public startup/);
 });
+
+test('platform billing status is explicitly disabled and never blocks workspace access', async () => {
+  const req = request('/api/handler?__vexusn_path=%2Fapi%2Fbilling%2Fstatus');
+  const res = responseRecorder();
+  await handler(req, res);
+  assert.equal(res.status, 200);
+  const body = JSON.parse(res.body);
+  assert.equal(body.configured, false);
+  assert.equal(body.required, false);
+  assert.equal(body.entitled, true);
+  assert.match(body.message, /no payment is requested/i);
+});
+
+test('billing information page contains no retired payment checkout', async () => {
+  const req = request('/api/handler?__vexusn_path=%2Fbilling');
+  const res = responseRecorder();
+  await handler(req, res);
+  assert.equal(res.status, 200);
+  assert.match(res.headers['content-type'], /text\/html/);
+  assert.match(res.body, /Payments are being prepared/);
+  assert.doesNotMatch(res.body, /Paystack|checkout\.paystack\.com/i);
+});
