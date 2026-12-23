@@ -55,7 +55,16 @@ function notify(message) { const el = document.getElementById('toast'); el.textC
 async function refreshAiStatus() {
   const label=document.getElementById('ai-label'), dot=document.getElementById('ai-status');
   try { const response=await fetch('/api/health'), health=await response.json(); aiAvailable=Boolean(response.ok&&health.aiAvailable); document.getElementById('sign-out').classList.toggle('hidden',!health.authRequired); label.textContent=aiAvailable?'AI DRAFTING CONFIGURED':'TEMPLATE DEMO · AI NOT CONFIGURED'; dot.style.background=aiAvailable?'#6bc39d':'#d8aa70'; }
-  catch { aiAvailable=false; label.textContent='TEMPLATE DEMO · START SERVER FOR AI'; dot.style.background='#d8aa70'; }
+  catch { aiAvailable=false; label.textContent='TEMPLATE DEMO · AI NOT CONFIGURED'; dot.style.background='#d8aa70'; }
+  const assistantInput=document.getElementById('assistant-input'), assistantSend=document.getElementById('assistant-send');
+  if(assistantInput)assistantInput.disabled=!aiAvailable;
+  if(assistantSend)assistantSend.disabled=!aiAvailable;
+  const note=document.getElementById('assistant-config-note');
+  if(note)note.textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI chat is disabled in this no-cost preview. No AI API calls are made; template client packs remain available.';
+  const listingButton=document.querySelector('#agent-product-form button[type="submit"]');
+  if(listingButton)listingButton.disabled=!aiAvailable;
+  const listingFeedback=document.getElementById('agent-product-feedback');
+  if(!aiAvailable&&listingFeedback)listingFeedback.textContent='AI listing drafts are disabled in this no-cost preview. Use the manual Add product form to create a draft.';
 }
 function showModal(content) { document.getElementById('modal-content').innerHTML = content; document.getElementById('modal').classList.remove('hidden'); }
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
@@ -306,7 +315,7 @@ async function createProductWithAgent(event) {
   event.preventDefault();
   const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('agent-product-feedback');
   const price=Number(document.getElementById('agent-product-price').value),stockValue=document.getElementById('agent-product-stock').value;
-  button.disabled=true;feedback.textContent='The AI listing agent is drafting and saving your product…';
+  if(!aiAvailable){feedback.textContent='AI listing drafts are disabled in this no-cost preview. Use the manual Add product form instead.';return;}\n  button.disabled=true;feedback.textContent='The AI listing agent is drafting and saving your product…';
   try{
     const response=await fetch('/api/agents/product-listing',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:document.getElementById('agent-product-idea').value,price,inventoryCount:stockValue===''?null:Number(stockValue),imageUrl:document.getElementById('agent-product-image').value.trim()})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'The listing agent could not create this draft.');
@@ -396,7 +405,7 @@ async function initializeApp(){
   }
   document.documentElement.dataset.theme=state.theme;
   document.getElementById('theme-toggle').textContent=state.theme==='dark'?'☀':'☾';
-  renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet. Add OPENAI_API_KEY to the server environment.';shell.classList.add('ready');
+  renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI chat is disabled in this no-cost preview. No AI API calls are made; template client packs remain available.';shell.classList.add('ready');
   if(cloudEnabled)offerLocalImport(legacyState);
 }
 initializeApp().catch(error=>{document.querySelector('.app-shell').classList.add('ready');notify(error.message||'Could not start VEXUSN.');});
