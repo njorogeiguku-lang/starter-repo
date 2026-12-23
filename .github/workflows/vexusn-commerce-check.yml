@@ -1,6 +1,7 @@
 name: VEXUSN commerce checks
 
 on:
+  workflow_dispatch:
   push:
     branches: [build/commerce-foundation]
   pull_request:
@@ -24,6 +25,7 @@ jobs:
           grep -q "store.html" production/server.mjs
           grep -q "store.js" production/server.mjs
           grep -q "store.css" production/server.mjs
+          grep -q "/api/agents/product-listing" production/server.mjs
       - name: Check commerce migration contains tenant-scoped core tables
         run: |
           for table in storefronts products affiliates referral_events store_orders store_order_items affiliate_commissions; do
