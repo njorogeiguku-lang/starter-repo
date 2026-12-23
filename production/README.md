@@ -43,6 +43,12 @@ For the VEXUSN preview branch, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and a unique
 
 Do not promote the preview to Production until real registration, email confirmation, sign-in, sign-out, private workspace persistence, AI responses, and mobile browser behavior have been tested. Keep the existing Render service unchanged until that checklist passes.
 
+## Zero-cost launch protection
+
+Paid AI and media generation are disabled by default on every host. The server only permits calls to the AI Gateway, direct model providers, or the VEXUSN media worker when the server-side environment variable `VEXUSN_PAID_SERVICES_ENABLED` is exactly `true`. Missing, empty, malformed, or differently cased values keep the gate closed. Health reporting also marks paid AI/media as unavailable while the gate is closed, even if credentials are present.
+
+Keep this variable unset or set to `false` for the pre-customer launch. Do not set it to `true` until the account owner explicitly approves a funding source and spending ceiling. This application-level gate does not make Vercel, Supabase, domains, email delivery, or any other external account free; review each provider's plan, usage, and billing settings separately. When paid services are paused, manual workspace features and local templates can remain available.
+
 ## Unified AI gateway and creative media
 
 The Vercel deployment routes text-model requests through Vercel AI Gateway. Vercel Functions authenticate with the project's OIDC token, so the deployed Vercel app does not need separate OpenAI, Anthropic, and Google API keys just to select those text models. A Gateway credential is still required for requests, and usage depends on the Vercel team’s access, available credits, provider capacity, and budgets. A successful health check only confirms that a Gateway credential is present; it does not prove that a paid generation request will succeed.
