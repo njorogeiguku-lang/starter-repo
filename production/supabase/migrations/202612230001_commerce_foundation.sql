@@ -71,7 +71,7 @@ create table if not exists public.store_orders (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (workspace_id, id),
-  foreign key (workspace_id, affiliate_id) references public.affiliates(workspace_id, id) on delete set null
+  foreign key (workspace_id, affiliate_id) references public.affiliates(workspace_id, id) on delete set null (affiliate_id)
 );
 create index if not exists store_orders_seller_idx on public.store_orders(workspace_id, created_at desc);
 create index if not exists store_orders_buyer_idx on public.store_orders(buyer_id, created_at desc);
