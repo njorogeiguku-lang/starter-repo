@@ -15,7 +15,7 @@ Create a Supabase project in the region appropriate for your users and contractu
 
 ### 2. GitHub and Render
 
-PayPal and Paystack are not configured. VEXUSN is moving to Pesapal; do not add payment credentials until the sandbox flow is implemented and verified. The billing page currently displays a no-payment status and does not accept checkout requests.
+PayPal and the previous payment provider are not configured. VEXUSN is moving to Pesapal; do not add payment credentials until the sandbox flow is implemented and verified. The billing page currently displays a no-payment status and does not accept checkout requests.
 
 Push this production app and the root `render.yaml` to a private GitHub repository. Do not commit `.env.local` or any provider credentials. The Render Blueprint points its service root at `production/` and selects the paid `starter` instance so the service does not use the free sleep behavior. Review the current price and approve billing in your Render account before deploying.
 
@@ -24,7 +24,7 @@ In Render, create a Blueprint from the repository. Enter these environment value
 - `SUPABASE_URL`: project URL from Supabase.
 - `SUPABASE_ANON_KEY`: project public/anon key.
 - `OPENAI_API_KEY`: set only in Render's secret settings. AI requests are sent from this server; API usage may incur separate charges.
-- `PAYSTACK_PLAN_CODE_SOLO`, `PAYSTACK_PLAN_CODE_STUDIO`, `PAYSTACK_PLAN_CODE_AGENCY`: monthly plan codes for the three tiers.
+- `PREVIOUS_PAYMENT_PROVIDER_PLAN_CODE_SOLO`, `PREVIOUS_PAYMENT_PROVIDER_PLAN_CODE_STUDIO`, `PREVIOUS_PAYMENT_PROVIDER_PLAN_CODE_AGENCY`: monthly plan codes for the three tiers.
 - `BILLING_REQUIRED`: currently disabled until Pesapal sandbox verification is complete.
 - `VEXUSN_SESSION_SECRET`: Render generates this value from the Blueprint.
 - `NODE_ENV`, `HOST`, and `OPENAI_MODEL` are provided by `render.yaml`.
@@ -35,5 +35,5 @@ The configured model is `gpt-6-astra` by default. It can be changed using Render
 
 ### 3. Payment provider transition
 
-Paystack has been removed from the application code, billing page, and Render environment blueprint. VEXUSN is preparing a Pesapal sandbox integration. Checkout is disabled: the app does not create payment orders, redirect customers to a provider, or accept payment notifications until the sandbox lifecycle is implemented and verified. Planned test coverage includes order creation, callback validation, server-to-server status verification, duplicate notification handling, amount/currency matching, entitlement updates, and failed-payment recovery. M-Pesa and card methods will only be offered if the merchant account and Pesapal configuration support them.
+the previous payment provider has been removed from the application code, billing page, and Render environment blueprint. VEXUSN is preparing a Pesapal sandbox integration. Checkout is disabled: the app does not create payment orders, redirect customers to a provider, or accept payment notifications until the sandbox lifecycle is implemented and verified. Planned test coverage includes order creation, callback validation, server-to-server status verification, duplicate notification handling, amount/currency matching, entitlement updates, and failed-payment recovery. M-Pesa and card methods will only be offered if the merchant account and Pesapal configuration support them.
 
