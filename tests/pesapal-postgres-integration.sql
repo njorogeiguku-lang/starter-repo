@@ -92,4 +92,26 @@ begin
 end
 $$;
 
--- The next file performs the concurrent reservation stress test.
+insert into public.products (id,workspace_id,inventory_count)
+values ('55555555-5555-4555-8555-555555555556','11111111-1111-4111-8111-111111111111',100);
+insert into public.store_orders (id,workspace_id,order_number,status,currency,total_minor)
+select gen_random_uuid(),'11111111-1111-4111-8111-111111111111',
+       'STRESS-' || lpad(g::text,3,'0'),'pending','KES',100
+from generate_series(1,120) as g;
+insert into public.store_order_items (workspace_id,order_id,product_id,quantity)
+select workspace_id,id,'55555555-5555-4555-8555-555555555556',1
+from public.store_orders where order_number like 'STRESS-%';
+
+create or replace function public.try_reserve_test_order(p_order_id uuid)
+returns boolean
+language plpgsql
+as $
+begin
+  perform public.reserve_vexusn_store_order_stock(p_order_id);
+  return true;
+exception when others then
+  return false;
+end;
+$;
+
+-- The companion shell script calls try_reserve_test_order concurrently.
