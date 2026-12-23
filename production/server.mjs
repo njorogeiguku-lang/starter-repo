@@ -150,10 +150,15 @@ async function supabaseRest(path, session, { method = 'GET', body, prefer } = {}
     return { ok: result.ok, status: result.status, data };
   } finally { clearTimeout(timer); }
 }
+export function buildSupabaseAdminHeaders(secretKey = SUPABASE_SECRET_KEY, legacyServiceRoleKey = SUPABASE_SERVICE_ROLE_KEY) {
+  const key = secretKey || legacyServiceRoleKey;
+  if (!key) throw new Error('Privileged database operations are not configured.');
+  const headers = { apikey: key };
+  if (!secretKey) headers.Authorization = `Bearer ${key}`;
+  return headers;
+}
 async function supabaseAdminRest(path, { method = 'GET', body, prefer } = {}) {
-  if (!SUPABASE_ADMIN_KEY) throw new Error('Privileged database operations are not configured.');
-  const headers = { apikey: SUPABASE_ADMIN_KEY };
-  if (!SUPABASE_SECRET_KEY) headers.Authorization = `Bearer ${SUPABASE_ADMIN_KEY}`;
+  const headers = buildSupabaseAdminHeaders();
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (prefer) headers.Prefer = prefer;
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15_000);
