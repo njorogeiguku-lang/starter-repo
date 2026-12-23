@@ -21,6 +21,7 @@ jobs:
           node --check production/app.js
           node --check production/store.js
           node --check production/campaigns.js
+          node --check production/affiliates.js
       - name: Check storefront assets are served by the production server
         run: |
           grep -q "store.html" production/server.mjs
@@ -28,6 +29,9 @@ jobs:
           grep -q "store.css" production/server.mjs
           grep -q "campaigns.html" production/server.mjs
           grep -q "campaigns.js" production/server.mjs
+          grep -q "affiliates.html" production/server.mjs
+          grep -q "affiliates.js" production/server.mjs
+          grep -q "/api/affiliates" production/server.mjs
           grep -q "/api/agents/campaign-plan" production/server.mjs
           grep -q "/api/agents/product-listing" production/server.mjs
       - name: Check commerce migration contains tenant-scoped core tables
@@ -35,3 +39,4 @@ jobs:
           for table in storefronts products affiliates referral_events store_orders store_order_items affiliate_commissions; do
             grep -q "create table if not exists public.$table" production/supabase/migrations/202612230001_commerce_foundation.sql
           done
+          grep -q "create policy affiliates_self_enroll" production/supabase/migrations/202612230002_affiliate_self_enrollment.sql
