@@ -15,7 +15,7 @@ The production app is not deployed yet. It needs your GitHub, Supabase, and Rend
 
 ## Production readiness boundary
 
-This is a production-oriented foundation, not a compliance certification or a fully verified commercial service. Paystack has been removed. Pesapal sandbox checkout is not implemented yet, and all payment actions are disabled until its full lifecycle is tested. Team invitations, enterprise SSO, formal privacy/legal documents, and independent security review are still required before handling sensitive client records. Each account gets its own workspace; team sharing is not implemented yet. OpenAI drafting uses `store: false`, which is not a zero-retention guarantee.
+This is a production-oriented foundation, not a compliance certification or a fully verified commercial service. the previous payment provider has been removed. Pesapal sandbox checkout is not implemented yet, and all payment actions are disabled until its full lifecycle is tested. Team invitations, enterprise SSO, formal privacy/legal documents, and independent security review are still required before handling sensitive client records. Each account gets its own workspace; team sharing is not implemented yet. OpenAI drafting uses `store: false`, which is not a zero-retention guarantee.
 
 See [PRODUCT_PLAN.md](PRODUCT_PLAN.md) for the product and revenue plan.
 
