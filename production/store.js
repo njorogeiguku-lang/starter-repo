@@ -3,6 +3,8 @@ const referralCode=new URLSearchParams(location.search).get('ref')||'';
 const grid=document.getElementById('product-grid');
 const cart=new Map();
 let storeCurrency='KES';
+let checkoutRequestId='';
+let checkoutBusy=false;
 function textNode(tag,value,className){const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;return node;}
 function money(minor,currency){try{return new Intl.NumberFormat(undefined,{style:'currency',currency}).format(Number(minor)/100);}catch{return currency+' '+(Number(minor)/100).toFixed(2);}}
 function cartQuantity(){return [...cart.values()].reduce((sum,item)=>sum+item.quantity,0);}
@@ -56,6 +58,30 @@ function render(store,products){
  }
  renderCart();
 }
+
+async function submitOrderRequest(event){
+ event.preventDefault();
+ if(checkoutBusy||!cart.size)return;
+ const form=event.currentTarget,name=form.elements.buyerLabel.value.trim(),contact=form.elements.buyerContact.value.trim();
+ const status=document.getElementById('checkout-status'),button=document.getElementById('checkout-submit');
+ if(!name||!contact){status.textContent='Enter your name and a phone number or email address.';return;}
+ if(!checkoutRequestId){
+  if(!globalThis.crypto?.randomUUID){status.textContent='Secure checkout is unavailable in this browser. Please update your browser and try again.';return;}
+  checkoutRequestId=crypto.randomUUID();
+ }
+ checkoutBusy=true;button.disabled=true;button.textContent='Sending request…';status.textContent='Submitting your order request securely…';
+ try{
+  const response=await fetch('/api/public/store/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({storeSlug:slug,buyerLabel:name,buyerContact:contact,requestId:checkoutRequestId,referralCode:/^[A-Za-z0-9_-]{6,40}$/.test(referralCode)?referralCode:'',items:[...cart.values()].map(item=>({productId:item.id,quantity:item.quantity}))})});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||'Could not send your order request.');
+  cart.clear();checkoutRequestId='';renderCart();form.reset();
+  status.textContent='Order request '+(result.order?.order_number||'received')+' sent. The seller can contact you to confirm availability and next steps. No payment has been collected.';
+  button.textContent='Request sent';
+ }catch(error){
+  status.textContent=error.message||'Could not send your order request. Please try again.';
+  button.disabled=false;button.textContent='Retry order request';
+ }finally{checkoutBusy=false;}
+}
 async function load(){
  if(!/^[a-z0-9][a-z0-9-]{2,47}$/.test(slug)){grid.replaceChildren(textNode('p','This store address is not valid.','loading-card'));return;}
  try{
@@ -71,4 +97,5 @@ async function load(){
 document.getElementById('cart-toggle').addEventListener('click',()=>document.getElementById('cart-dialog').showModal());
 document.getElementById('cart-close').addEventListener('click',()=>document.getElementById('cart-dialog').close());
 document.getElementById('cart-dialog').addEventListener('click',event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
+document.getElementById('checkout-form').addEventListener('submit',submitOrderRequest);
 load();
