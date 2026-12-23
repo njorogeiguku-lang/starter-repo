@@ -18,7 +18,7 @@ before(async () => {
   const port = await freePort();
   baseUrl = `http://127.0.0.1:${port}`;
   const source = `import { createServer } from 'node:http';
-import handler from './api/handler.mjs';
+import handler from './production/api/handler.mjs';
 const server = createServer(handler);
 server.listen(Number(process.env.PORT), '127.0.0.1');`;
   child = spawn(process.execPath, ['--input-type=module', '-e', source], {
