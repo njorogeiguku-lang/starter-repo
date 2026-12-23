@@ -140,3 +140,23 @@ test('legacy payment checkout is disabled while Pesapal sandbox is pending', asy
   assert.match(data.error, /Pesapal sandbox/i);
   assert.match(data.error, /No payment has been taken/i);
 });
+
+
+test('bounded concurrent traffic keeps core public routes responsive', async () => {
+  const routes = [
+    { path: '/', expectedStatus: 200 },
+    { path: '/api/health', expectedStatus: 200 },
+    { path: '/api/session', expectedStatus: 200 }
+  ];
+  const requests = Array.from({ length: 10 }, (_, index) => {
+    const route = routes[index % routes.length];
+    return fetch(`${baseUrl}${route.path}`, { signal: AbortSignal.timeout(5000) })
+      .then(async response => {
+        assert.equal(response.status, route.expectedStatus, `${route.path} should remain available under concurrent requests`);
+        if (route.path.startsWith('/api/')) assert.equal(response.headers.get('content-type')?.includes('application/json'), true);
+        else assert.match(response.headers.get('content-type') || '', /text\\/html/);
+        await response.arrayBuffer();
+      });
+  });
+  await Promise.all(requests);
+});
