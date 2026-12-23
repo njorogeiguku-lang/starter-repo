@@ -24,7 +24,7 @@ const PESAPAL_IPN_ID = process.env.PESAPAL_IPN_ID || '';
 const PESAPAL_SITE_URL = (process.env.VEXUSN_SITE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
 const PESAPAL_CONFIGURED = PESAPAL_ENV === 'sandbox' && Boolean(PESAPAL_CONSUMER_KEY && PESAPAL_CONSUMER_SECRET && PESAPAL_IPN_ID && /^https:\/\//i.test(PESAPAL_SITE_URL));
 const API_KEY = process.env.OPENAI_API_KEY || '';
-const MODEL = process.env.OPENAI_MODEL || 'gpt-6-astra';
+const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
