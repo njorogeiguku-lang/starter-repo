@@ -318,7 +318,7 @@ export async function handleRequest(req, res) {
     if (req.method === 'GET' && path === '/affiliates') return sendFile(res, 'affiliates.html');
     if (req.method === 'GET' && ['/affiliates.js', '/affiliates.css'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && ['/campaigns.js', '/campaigns.css'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && ['/billing.css', '/billing.js'].includes(path)) return sendFile(res, path.slice(1));
+    if (req.method === 'GET' && path === '/billing.css') return sendFile(res, 'billing.css');
     if (req.method === 'GET' && ['/login', '/login.html', '/auth/callback', '/auth/reset'].includes(path)) {
       if (AUTH_CONFIGURED && path === '/login') { const session = await authenticated(req, res); if (session) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/' }); return res.end(); } }
       return sendFile(res, 'login.html');
