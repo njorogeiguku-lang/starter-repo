@@ -10,7 +10,7 @@ The GitHub Pages/local demo in the repository root is separate. The Vercel proje
 - Do not create a paid Render service or enable paid add-ons, usage upgrades, or recurring commitments before customer revenue and explicit approval.
 - Platform subscription checkout is currently disabled. The `/billing` page explicitly says no payment will be requested.
 - Pesapal is sandbox-only for storefront checkout. No live merchant payment route is enabled.
-- AI calls are disabled until an approved provider key is configured. Adding an OpenAI API key can incur separate usage charges; do not add one before approving a budget. The local template-based document workflow remains available.
+- AI calls are disabled until an approved provider key is configured. Adding an OpenAI API key can incur separate usage charges; do not add one before approving a budget. The local template-based client-pack and campaign workflows remain available.
 - Free-tier limits and service availability are not guaranteed. Reaching a free quota should stop or degrade the feature safely, not trigger paid usage.
 
 ## Vercel staging configuration
