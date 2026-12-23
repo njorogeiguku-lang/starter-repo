@@ -15,7 +15,7 @@ Create a Supabase project in the region appropriate for your users and contractu
 
 ### 2. GitHub and Render
 
-Create a Paystack account for the Kenyan business, complete verification and payment activation, and create three monthly plans (Solo, Studio, Agency) in the currency you will settle. The current prices in `PRODUCT_PLAN.md` are hypotheses; the billing page displays the exact prices set in Paystack. After the first deploy, set Paystack's webhook URL to `https://YOUR-SERVICE.onrender.com/api/billing/webhook`.
+PayPal and Paystack are not configured. VEXUSN is moving to Pesapal; do not add payment credentials until the sandbox flow is implemented and verified. The billing page currently displays a no-payment status and does not accept checkout requests.
 
 Push this production app and the root `render.yaml` to a private GitHub repository. Do not commit `.env.local` or any provider credentials. The Render Blueprint points its service root at `production/` and selects the paid `starter` instance so the service does not use the free sleep behavior. Review the current price and approve billing in your Render account before deploying.
 
@@ -23,11 +23,9 @@ In Render, create a Blueprint from the repository. Enter these environment value
 
 - `SUPABASE_URL`: project URL from Supabase.
 - `SUPABASE_ANON_KEY`: project public/anon key.
-- `SUPABASE_SERVICE_ROLE_KEY`: server-only key used for billing records and verified webhook updates.
 - `OPENAI_API_KEY`: set only in Render's secret settings. AI requests are sent from this server; API usage may incur separate charges.
-- `PAYSTACK_SECRET_KEY`: Paystack live secret key, entered only into Render's secret settings.
 - `PAYSTACK_PLAN_CODE_SOLO`, `PAYSTACK_PLAN_CODE_STUDIO`, `PAYSTACK_PLAN_CODE_AGENCY`: monthly plan codes for the three tiers.
-- `BILLING_REQUIRED`: enabled in the Blueprint; users must complete checkout before using the hosted workspace.
+- `BILLING_REQUIRED`: currently disabled until Pesapal sandbox verification is complete.
 - `VEXUSN_SESSION_SECRET`: Render generates this value from the Blueprint.
 - `NODE_ENV`, `HOST`, and `OPENAI_MODEL` are provided by `render.yaml`.
 
@@ -35,41 +33,7 @@ Render exposes `RENDER_EXTERNAL_URL` for verification and email links. After the
 
 The configured model is `gpt-6-astra` by default. It can be changed using Render's `OPENAI_MODEL` environment setting. The model name is not secret; the API key is.
 
-### 3. Trial billing behavior
+### 3. Payment provider transition
 
-The billing page offers two ways to pay. Card checkout uses a refundable KES 3 verification, then schedules monthly card renewal after a 30-day trial. Paystack hosts card entry; VEXUSN never receives or stores card numbers or CVV. A separate Pay with Bank option sends customers to Paystack Checkout to pay directly from their bank using Kenya's PesaLink channel. A verified bank payment activates 30 days of access and does not auto-renew; customers pay again manually to continue. VEXUSN never handles bank login credentials. Enable **Bank transfer** in Paystack Dashboard → Settings → Preferences to expose Pay with Bank. The bank payment amount is the configured monthly KES plan price. Paystack's processing fee for the refunded card verification is not returned to the merchant. A failed recurring debit is not retried automatically by Paystack; signed Paystack webhooks update card subscription status.
+Paystack has been removed from the application code, billing page, and Render environment blueprint. VEXUSN is preparing a Pesapal sandbox integration. Checkout is disabled: the app does not create payment orders, redirect customers to a provider, or accept payment notifications until the sandbox lifecycle is implemented and verified. Planned test coverage includes order creation, callback validation, server-to-server status verification, duplicate notification handling, amount/currency matching, entitlement updates, and failed-payment recovery. M-Pesa and card methods will only be offered if the merchant account and Pesapal configuration support them.
 
-Use KES for the configured plans if you want local settlement options such as M-Pesa. International cardholders may be charged a converted amount by their bank, but VEXUSN does not set the exchange rate. Direct bank transfers are currently a one-time payment method and cannot be used for the automatic card renewal.
-
-Apply the Supabase migrations in order, including `202610300003_bank_payments.sql`, then configure all Paystack plan codes, enable the Pay with Bank channel, and set production secrets before the public service starts. Test card trial, refund, scheduled first debit, cancellation, bank transfer confirmation, 30-day bank entitlement, webhook, and account gating using test credentials before switching to live credentials. Do not run real customer charges until these flows have been checked.
-
-## Local checks
-
-The production server can be started on a local-only port without Supabase to preview the UI and template generator:
-
-```powershell
-$env:PORT = '4174'
-node server.mjs
-```
-
-Open <http://127.0.0.1:4174>. To exercise accounts and cloud persistence locally, set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and a random `VEXUSN_SESSION_SECRET` in the process environment. Do not put real secrets in this repository. A public bind fails closed unless all three are configured.
-
-## What this production foundation does not provide yet
-
-- Team invitations, workspace switching, granular UI role controls, and enterprise OAuth/SAML SSO.
-- Subscription card updates and plan changes beyond starting and cancelling a Paystack monthly subscription.
-- A customer-facing privacy policy, terms, data-retention controls, or organization-specific DPA.
-- Independent penetration testing, compliance audit, or a HIPAA-validated deployment.
-- Conflict-resolution UI for simultaneous team edits.
-- Trial reminder emails and support automation for refund or subscription setup exceptions.
-
-Each account receives an isolated workspace. Documents are stored in Supabase. Supabase documents AES-256 encryption at rest and TLS-protected connections; its APIs currently accept TLS 1.2 and TLS 1.3, so this setup must not be described as TLS-1.3-only. The session cookie is encrypted with AES-256-GCM using `VEXUSN_SESSION_SECRET` and marked HttpOnly, Secure in production, and SameSite=Strict. The app writes audit entries when workspace data is saved; that is not a full compliance audit trail.
-
-OpenAI requests set `store: false`, but this setting alone is not Zero Data Retention. OpenAI's standard abuse-monitoring retention may retain content for up to 30 days; Zero Data Retention requires the organization/project to be approved and configured for it. Do not process regulated or confidential client data until the provider agreements, retention controls, backups, access controls, privacy terms, and independent security review are confirmed. Supabase-managed encryption is provider-side encryption, not application-level encryption of document fields.
-
-
-## VEXUSN AI assistant
-
-The production workspace includes a conversational assistant at **AI Assistant**. It sends bounded conversation history to the server-side OpenAI Responses API, requests `store: false`, applies an IP-based limit of 12 requests per minute, and never sends the API key to the browser. Chat history is stored in browser local storage, separated by signed-in account on a shared browser; it is not synchronized to Supabase. The route follows the app's existing sign-in and billing gate. The GitHub Pages demo is static and cannot call this endpoint.
-
-Set `OPENAI_API_KEY` and a supported `OPENAI_MODEL` in the production host to activate replies. If the key is missing, the assistant view reports that configuration is needed. Provider requests can incur charges and `store: false` is not a zero-retention guarantee. Do not paste confidential or regulated data until provider terms and organizational controls are verified.
