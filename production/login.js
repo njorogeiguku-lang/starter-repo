@@ -6,6 +6,8 @@ const passwordInput=document.getElementById('password');
 const submitButton=document.getElementById('submit-auth');
 const toggleButton=document.getElementById('toggle-mode');
 const forgotButton=document.getElementById('forgot-password');
+const signupLink=document.getElementById('signup-link');
+const switchCopy=document.getElementById('switch-copy');
 let mode='login';
 
 function setMessage(text,error=false){message.textContent=text;message.classList.toggle('error',error);}
@@ -13,19 +15,21 @@ function setMode(next){
   mode=next;
   const signup=mode==='register', recovery=mode==='recover', reset=mode==='reset';
   document.getElementById('auth-heading').textContent=signup?'Create your workspace':recovery?'Reset your password':reset?'Choose a new password':'Welcome back.';
-  document.getElementById('auth-intro').textContent=signup?'Start a private workspace for your agency.':recovery?'We’ll email you a secure password reset link.':reset?'Choose a new password to secure your account.':'Sign in to your secure workspace.';
+  document.getElementById('auth-intro').textContent=signup?'Set up your private workspace and bring your work together.':recovery?'We’ll email you a secure password reset link.':reset?'Choose a new password to secure your account.':'Sign in to pick up where your ideas left off.';
   workspaceField.hidden=!signup;
   document.getElementById('email-field').hidden=reset;
   passwordField.hidden=recovery;
   document.getElementById('email').required=!reset;
   document.getElementById('workspace-name').required=signup;
   passwordInput.required=!recovery;
-  passwordInput.autocomplete=reset?'new-password':signup?'new-password':'current-password';
-  passwordInput.placeholder=reset||signup?'At least 12 characters':'Your password';
+  passwordInput.autocomplete=reset||signup?'new-password':'current-password';
+  passwordInput.placeholder=reset||signup?'At least 12 characters':'Enter your password';
   submitButton.textContent=signup?'Create account':recovery?'Send reset link':reset?'Save new password':'Sign in';
   forgotButton.hidden=signup||recovery||reset;
-  toggleButton.hidden=reset;
-  toggleButton.textContent=signup?'I already have an account':recovery?'Back to sign in':'Create an account';
+  if(switchCopy)switchCopy.hidden=signup||recovery||reset;
+  if(signupLink)signupLink.href='/signup';
+  toggleButton.hidden=!recovery&&!reset;
+  toggleButton.textContent='Back to sign in';
   document.querySelector('.auth-divider').hidden=recovery||reset;
   setMessage('');
 }
@@ -35,7 +39,7 @@ async function post(path,payload={}){
   if(!response.ok)throw new Error(result.error||'That request could not be completed.');
   return result;
 }
-toggleButton.onclick=()=>setMode(mode==='register'||mode==='recover'?'login':'register');
+toggleButton.onclick=()=>{location.assign('/login');};
 forgotButton.onclick=()=>setMode('recover');
 form.onsubmit=async event=>{
   event.preventDefault();setMessage('');submitButton.disabled=true;
@@ -72,5 +76,5 @@ async function handleAuthLink(){
   if(session?.authenticated)location.replace('/');
   if(params.get('mode')==='reset')setMode('reset');
 }
-setMode(new URLSearchParams(location.search).get('mode')==='reset'?'login':'login');
+setMode(location.pathname==='/signup'?'register':location.pathname==='/auth/reset'&&new URLSearchParams(location.search).has('token_hash')?'reset':'login');
 handleAuthLink();
