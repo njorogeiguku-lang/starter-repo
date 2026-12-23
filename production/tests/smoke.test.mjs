@@ -28,10 +28,8 @@ before(async () => {
       NODE_ENV: 'test',
       SUPABASE_URL: '',
       SUPABASE_ANON_KEY: '',
-      SUPABASE_SERVICE_ROLE_KEY: '',
       VEXUSN_SESSION_SECRET: '',
-      OPENAI_API_KEY: '',
-      BILLING_REQUIRED: 'false'
+      OPENAI_API_KEY: ''
     },
     stdio: 'ignore'
   });
@@ -62,6 +60,9 @@ test('health endpoint reports safe local demo configuration', async () => {
   assert.equal(data.ok, true);
   assert.equal(data.authRequired, false);
   assert.equal(data.aiAvailable, false);
+  assert.equal(data.billingProvider, 'pesapal');
+  assert.equal(data.billingConfigured, false);
+  assert.equal(data.billingRequired, false);
 });
 
 test('sign-in and sign-up routes both serve the authentication page', async () => {
@@ -103,4 +104,17 @@ test('AI endpoint fails closed when no server API key is configured', async () =
 test('unknown static paths are not served', async () => {
   const response = await fetch(`${baseUrl}/.env`);
   assert.equal(response.status, 404);
+});
+
+test('legacy payment checkout is disabled while Pesapal sandbox is pending', async () => {
+  const response = await fetch(`${baseUrl}/api/billing/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tier: 'solo', consent: true })
+  });
+  assert.equal(response.status, 503);
+  const data = await response.json();
+  assert.equal(data.provider, 'pesapal');
+  assert.match(data.error, /Pesapal sandbox/i);
+  assert.match(data.error, /No payment has been taken/i);
 });
