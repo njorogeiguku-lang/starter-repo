@@ -12,7 +12,9 @@ const HOST = process.env.HOST || '127.0.0.1';
 const IS_PUBLIC = process.env.VERCEL === '1' || !['127.0.0.1', '::1', 'localhost'].includes(HOST);
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
+const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SUPABASE_ADMIN_KEY = SUPABASE_SECRET_KEY || SUPABASE_SERVICE_ROLE_KEY;
 const SESSION_SECRET = process.env.VEXUSN_SESSION_SECRET || '';
 const AUTH_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && SESSION_SECRET);
 const PESAPAL_ENV = process.env.PESAPAL_ENV || 'sandbox';
@@ -149,8 +151,9 @@ async function supabaseRest(path, session, { method = 'GET', body, prefer } = {}
   } finally { clearTimeout(timer); }
 }
 async function supabaseAdminRest(path, { method = 'GET', body, prefer } = {}) {
-  if (!SUPABASE_SERVICE_ROLE_KEY) throw new Error('Privileged database operations are not configured.');
-  const headers = { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` };
+  if (!SUPABASE_ADMIN_KEY) throw new Error('Privileged database operations are not configured.');
+  const headers = { apikey: SUPABASE_ADMIN_KEY };
+  if (!SUPABASE_SECRET_KEY) headers.Authorization = `Bearer ${SUPABASE_ADMIN_KEY}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (prefer) headers.Prefer = prefer;
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15_000);
@@ -267,7 +270,7 @@ function getPesapalClient() {
   });
 }
 async function verifyPesapalNotice(trackingId, merchantReference = '') {
-  if (!SUPABASE_SERVICE_ROLE_KEY || !PESAPAL_CONFIGURED) throw new Error('Pesapal payment verification is not configured.');
+  if (!SUPABASE_ADMIN_KEY || !PESAPAL_CONFIGURED) throw new Error('Pesapal payment verification is not configured.');
   if (!/^[0-9a-f-]{36}$/i.test(trackingId || '')) throw Object.assign(new Error('Invalid payment tracking ID.'), { status: 400 });
   const filter = merchantReference
     ? `merchant_reference=eq.${encodeURIComponent(merchantReference)}`
@@ -316,7 +319,7 @@ export async function handleRequest(req, res) {
       return sendFile(res, 'login.html');
     }
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), payments: PESAPAL_CONFIGURED && Boolean(SUPABASE_SERVICE_ROLE_KEY) ? 'pesapal-sandbox' : 'not-configured' });
+    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), payments: PESAPAL_CONFIGURED && Boolean(SUPABASE_ADMIN_KEY) ? 'pesapal-sandbox' : 'not-configured' });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
@@ -450,7 +453,7 @@ export async function handleRequest(req, res) {
       }
     }
     if (req.method === 'POST' && path === '/api/public/store/pay') {
-      if (!SUPABASE_SERVICE_ROLE_KEY || !PESAPAL_CONFIGURED) return json(res, 503, { error: 'Secure Pesapal sandbox checkout is not configured.' });
+      if (!SUPABASE_ADMIN_KEY || !PESAPAL_CONFIGURED) return json(res, 503, { error: 'Secure Pesapal sandbox checkout is not configured.' });
       if (!limited(publicCheckoutAttempts, req, 3, 60_000)) return json(res, 429, { error: 'Too many checkout attempts. Please wait a minute and try again.' });
       const body = await readJson(req);
       const storeSlug = typeof body.storeSlug === 'string' ? body.storeSlug.trim().toLowerCase() : '';
