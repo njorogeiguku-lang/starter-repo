@@ -18,7 +18,7 @@ const BILLING_PROVIDER = 'pesapal';
 const BILLING_CONFIGURED = false;
 const BILLING_REQUIRED = false;
 const API_KEY = process.env.OPENAI_API_KEY || '';
-const MODEL = process.env.OPENAI_MODEL || 'gpt-6-astra';
+const MODEL = process.env.OPENAI_MODEL || 'gpt-6.2-sol';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
