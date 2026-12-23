@@ -228,7 +228,7 @@ test('public storefront orders use the server-only RPC and secret API key', asyn
     throw new Error('Unexpected Supabase request in public checkout test: ' + target);
   };
   try {
-    const req = jsonRequest('/api/public/store/order', 'POST', {
+    const req = jsonRequest('/api/public/store/checkout', 'POST', {
       storeSlug: 'pilot-store',
       buyerLabel: 'Test Buyer',
       buyerContact: 'buyer@example.test',
