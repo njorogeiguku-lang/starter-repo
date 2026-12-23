@@ -37,3 +37,14 @@ test('public storefront order requests are rate-limited and server-priced', asyn
   assert.match(storefront, /items:\[\.\.\.cart\.values\(\)\]/);
   assert.match(storefront, /No payment has been collected/);
 });
+
+test('seller order requests can be accepted without being marked paid', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const server = await readFile('production/server.mjs', 'utf8');
+  const app = await readFile('production/app.js', 'utf8');
+  const migration = await readFile('production/supabase/migrations/202612230003_store_orders.sql', 'utf8');
+  assert.match(server, /\['accepted','cancelled'\]\.includes\(body\.status\)/);
+  assert.match(app, /Accept request/);
+  assert.match(migration, /status in \('pending','accepted','paid','cancelled','refunded'\)/);
+  assert.match(migration, /status in \('accepted','cancelled'\)/);
+});
