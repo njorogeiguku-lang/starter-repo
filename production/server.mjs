@@ -50,7 +50,8 @@ function responseHeaders(res, type = 'application/json; charset=utf-8') {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Origin-Agent-Cluster', '?1');
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests");
+  const mediaOrigin = (() => { try { return new URL(process.env.VEXUSN_GENERATION_API_URL || '').origin; } catch { return ''; } })();
+  res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:${mediaOrigin ? ' ' + mediaOrigin : ''}; media-src 'self' blob:${mediaOrigin ? ' ' + mediaOrigin : ''}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests`);
   if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 }
 function json(res, status, value) { responseHeaders(res); res.writeHead(status); res.end(JSON.stringify(value)); }
@@ -276,7 +277,7 @@ const handleRequest = async (req, res) => {
     if (req.method === 'GET' && ['/account', '/signup'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/auth/callback', '/auth/reset'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') { const token = aiGatewayToken(req), providers = providerStatus(token); return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Object.values(providers).some(item => item.configured), aiGateway: { configured: Boolean(token), authentication: token ? 'vercel-oidc-or-gateway-key' : 'provider-key' }, providers, billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED }); }
+    if (req.method === 'GET' && path === '/api/health') { const token = aiGatewayToken(req), providers = providerStatus(token); const aiAvailable = ['openai', 'claude', 'gemini'].some(name => providers[name]?.configured); const mediaAvailable = Boolean(providers.vexusnMedia?.configured); return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable, mediaAvailable, aiGateway: { configured: Boolean(token), authentication: token ? 'vercel-oidc-or-gateway-key' : 'provider-key' }, providers, billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED }); }
     if (req.method === 'GET' && path === '/api/ai/providers') return json(res, 200, { providers: providerStatus(aiGatewayToken(req)) });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
@@ -393,7 +394,7 @@ const handleRequest = async (req, res) => {
       } catch (error) { console.warn('Workspace data save failed', error.name || 'Error'); return json(res, error.status || 502, { error: error.status ? error.message : 'Could not save your cloud workspace. Please retry.' }); }
     }
     if (req.method === 'POST' && path === '/api/media/start') {
-      if (!AUTH_CONFIGURED || !currentSession) return json(res, 401, { error: 'Sign in to use paid image and video generation.' });
+      if (!AUTH_CONFIGURED || !currentSession) return json(res, 401, { error: 'Sign in to use VEXUSN image and video generation.' });
       if (!limited(generationAttempts, req, 3, 10 * 60_000)) return json(res, 429, { error: 'Media generation is temporarily limited. Try again later.' });
       try {
         const body = await readJson(req), kind = body.kind === 'video' ? 'video' : 'image';
@@ -411,7 +412,7 @@ const handleRequest = async (req, res) => {
     if (req.method === 'POST' && path === '/api/chat') {
       if (!AUTH_CONFIGURED || !currentSession) return json(res, AUTH_CONFIGURED ? 401 : 503, { error: 'Sign in to use VEXUSN AI. Account authentication must be configured before AI requests are accepted.' });
       const gatewayToken = aiGatewayToken(req);
-      if (!Object.values(providerStatus(gatewayToken)).some(item => item.configured)) return json(res, 503, { error: 'AI providers are not configured. Connect Vercel AI Gateway or a server-side provider credential.' });
+      const textProviders = providerStatus(gatewayToken); if (!['openai', 'claude', 'gemini'].some(name => textProviders[name]?.configured)) return json(res, 503, { error: 'Text AI providers are not configured. Connect Vercel AI Gateway or a server-side provider credential.' });
       if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
       try {
         const body = await readJson(req);
