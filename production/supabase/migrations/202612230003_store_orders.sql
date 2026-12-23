@@ -7,12 +7,16 @@ alter table public.store_orders
 create unique index if not exists store_orders_checkout_request_unique
   on public.store_orders(checkout_request_id) where checkout_request_id is not null;
 
+alter table public.store_orders drop constraint if exists store_orders_status_check;
+alter table public.store_orders add constraint store_orders_status_check
+  check (status in ('pending','accepted','paid','cancelled','refunded'));
+
 grant update (status, updated_at) on public.store_orders to authenticated;
 drop policy if exists store_orders_seller_update on public.store_orders;
 create policy store_orders_seller_update on public.store_orders
   for update to authenticated
-  using ((select public.can_edit_workspace(workspace_id)) and status = 'pending')
-  with check ((select public.can_edit_workspace(workspace_id)) and status in ('pending','cancelled'));
+  using ((select public.can_edit_workspace(workspace_id)) and status in ('pending','accepted'))
+  with check ((select public.can_edit_workspace(workspace_id)) and status in ('accepted','cancelled'));
 
 create or replace function public.create_vexusn_store_order(
   p_workspace_id uuid,
