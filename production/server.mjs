@@ -829,13 +829,18 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET') {
         const orders = await supabaseRest(`store_orders?select=id,order_number,status,currency,total_minor,buyer_label,buyer_contact,created_at&workspace_id=eq.${encodeURIComponent(workspaceId)}&order=created_at.desc&limit=100`, session);
         if (!orders.ok) return json(res, 502, { error: 'Could not load store orders.' });
-        const items = [];
-        for (const order of orders.data || []) {
-          const lines = await supabaseRest(`store_order_items?select=id,product_name,unit_price_minor,quantity,line_total_minor&order_id=eq.${encodeURIComponent(order.id)}&order=id.asc`, session);
-          if (!lines.ok) return json(res, 502, { error: 'Could not load order items.' });
-          items.push({ order_id: order.id, lines: lines.data || [] });
+        const orderRows = orders.data || [];
+        if (!orderRows.length) return json(res, 200, { orders: [] });
+        const orderIds = orderRows.map(order => order.id).filter(validId);
+        if (orderIds.length !== orderRows.length) return json(res, 502, { error: 'Order data could not be validated.' });
+        const lines = await supabaseRest(`store_order_items?select=id,order_id,product_name,unit_price_minor,quantity,line_total_minor&order_id=in.(${orderIds.join(',')})&order=id.asc`, session);
+        if (!lines.ok || !Array.isArray(lines.data)) return json(res, 502, { error: 'Could not load order items.' });
+        const itemsByOrder = new Map(orderIds.map(id => [id, []]));
+        for (const line of lines.data) {
+          const bucket = itemsByOrder.get(line.order_id);
+          if (bucket) bucket.push(line);
         }
-        return json(res, 200, { orders: (orders.data || []).map(order => ({ ...order, items: items.find(entry => entry.order_id === order.id)?.lines || [] })) });
+        return json(res, 200, { orders: orderRows.map(order => ({ ...order, items: itemsByOrder.get(order.id) || [] })) });
       }
       if (!SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Secure order creation is not configured yet.' });
       const body = await readJson(req);
