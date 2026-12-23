@@ -98,12 +98,13 @@ The commerce work is being developed separately from the existing agency workspa
 - Database foundations for orders, order items, affiliate profiles, referral events, and commission records.
 - A dedicated GitHub Actions workflow that checks JavaScript syntax, served storefront assets, and the commerce schema tables.
 - An authenticated AI campaign-planning agent with channel concepts, copy drafts, a seven-day launch calendar, and review notes. The Campaign Studio is linked from the workspace; generated plans are downloadable as JSON drafts and are not auto-published.
+- An authenticated affiliate portal where users can enrol themselves in an active public storefront and view their assigned referral code and commission ledger. A database RLS policy restricts self-enrolment to the signed-in user and a published storefront; the initial rate is fixed at 10%.
 
 ### Not yet implemented or verified
 
 - The new Supabase migration has not yet been applied to a staging or production database.
 - Public catalogue is browse-only; cart, checkout, payment confirmation, refunds, and order fulfilment are not active.
-- Affiliate enrollment UI, referral conversion attribution, commission approval, and payouts are not active.
+- Affiliate self-enrollment and commission-ledger viewing are implemented in code but await the new migration and staging verification. Referral click attribution, checkout conversion, commission approval, and payouts are not active.
 - The text campaign-planning agent is implemented, but image/video asset generation, campaign persistence, publishing integrations, and campaign analytics are not active.
 - The AI listing agent is one bounded task agent, not a general autonomous agent platform.
 - Production deployment, live database integration, and end-to-end tests remain pending.
