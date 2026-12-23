@@ -78,7 +78,8 @@ export function createPesapalClient({
         ...(body === undefined ? {} : { body: JSON.stringify(body) })
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok || !data || (data.status !== undefined && String(data.status) !== '200')) {
+      const pendingPayment = path === STATUS_PATH && data?.status_code === 0 && data?.error?.message === 'Pending Payment';
+      if (!response.ok || !data || (data.status !== undefined && String(data.status) !== '200' && !pendingPayment)) {
         throw Object.assign(new Error('Pesapal sandbox request failed.'), { code: 'PESAPAL_UPSTREAM_ERROR', status: response.status });
       }
       return data;
@@ -151,15 +152,19 @@ export function createPesapalClient({
     async getTransactionStatus(trackingId) {
       assertTrackingId(trackingId);
       const data = await request(STATUS_PATH, { token: await getToken(), query: { orderTrackingId: trackingId } });
-      if (data.order_tracking_id !== trackingId || !Number.isInteger(data.status_code) || !Number.isFinite(Number(data.amount)) || typeof data.currency !== 'string') {
+      if (data.order_tracking_id !== trackingId || !Number.isInteger(data.status_code)) {
+        throw Object.assign(new Error('Pesapal returned an incomplete transaction status.'), { code: 'PESAPAL_BAD_RESPONSE' });
+      }
+      const pendingPayment = data.status_code === 0 && data.error?.message === 'Pending Payment';
+      if (!pendingPayment && (!Number.isFinite(Number(data.amount)) || typeof data.currency !== 'string' || typeof data.merchant_reference !== 'string')) {
         throw Object.assign(new Error('Pesapal returned an incomplete transaction status.'), { code: 'PESAPAL_BAD_RESPONSE' });
       }
       return {
         trackingId: data.order_tracking_id,
-        merchantReference: data.merchant_reference,
+        merchantReference: typeof data.merchant_reference === 'string' ? data.merchant_reference : null,
         statusCode: data.status_code,
-        amount: Number(data.amount),
-        currency: data.currency,
+        amount: pendingPayment ? null : Number(data.amount),
+        currency: typeof data.currency === 'string' ? data.currency : null,
         confirmationCode: typeof data.confirmation_code === 'string' ? data.confirmation_code : null,
         paymentMethod: typeof data.payment_method === 'string' ? data.payment_method : null,
         description: typeof data.description === 'string' ? data.description.slice(0, 500) : ''
