@@ -18,12 +18,13 @@ jobs:
       - name: Check server and browser JavaScript syntax
         run: |
           node --check production/server.mjs
+          node --check production/pesapal.mjs
           node --check production/app.js
           node --check production/store.js
           node --check production/campaigns.js
           node --check production/affiliates.js
       - name: Run local API smoke and concurrency tests
-        run: node --test tests/vexusn-smoke.test.mjs tests/vexusn-commerce-regression.test.mjs
+        run: node --test tests/vexusn-smoke.test.mjs tests/vexusn-commerce-regression.test.mjs tests/pesapal-sandbox.test.mjs
       - name: Check storefront assets are served by the production server
         run: |
           grep -q "store.html" production/server.mjs
