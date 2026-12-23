@@ -242,12 +242,10 @@ const server = createServer(async (req, res) => {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
     if (req.method === 'GET' && ['/billing.css', '/billing.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && ['/login', '/login.html', '/signup', '/auth/callback', '/auth/reset'].includes(path)) {
-      if (AUTH_CONFIGURED && (path === '/login' || path === '/signup')) { const session = await authenticated(req, res); if (session) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/' }); return res.end(); } }
-      return sendFile(res, 'login.html');
-    }
+    if (req.method === 'GET' && ['/login', '/login.html', '/signup'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/' }); return res.end(); }
+    if (req.method === 'GET' && ['/auth/callback', '/auth/reset'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
+    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: false, aiAvailable: Boolean(API_KEY), billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
@@ -305,11 +303,7 @@ const server = createServer(async (req, res) => {
       clearSessionCookie(req, res);
       return json(res, 200, { signedOut: true });
     }
-    if (req.method === 'GET' && path === '/api/session') {
-      if (!AUTH_CONFIGURED) return json(res, 200, { authRequired: false, authenticated: false });
-      const session = await authenticated(req, res);
-      return json(res, 200, { authRequired: true, authenticated: Boolean(session), user: session ? { id: session.user.id, email: session.user.email, workspaceName: session.user.user_metadata?.workspace_name || '' } : null });
-    }
+    if (req.method === 'GET' && path === '/api/session') return json(res, 200, { authRequired: false, authenticated: false, mode: 'public-demo' });
 
     if (req.method === 'GET' && path === '/api/billing/status') {
       if (!AUTH_CONFIGURED) return json(res, 200, { provider: BILLING_PROVIDER, configured: false, required: false, entitled: true, subscription: null });
@@ -320,11 +314,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && ['/api/billing/start', '/api/billing/start-bank', '/api/billing/confirm', '/api/billing/confirm-bank', '/api/billing/cancel'].includes(path)) return json(res, 503, { provider: BILLING_PROVIDER, configured: false, error: 'Payments are temporarily unavailable while Pesapal sandbox integration is being completed. No payment has been taken.' });
 
     const currentSession = AUTH_CONFIGURED ? await authenticated(req, res) : null;
-    if (AUTH_CONFIGURED && !currentSession) {
-      if (req.method === 'GET' && ['/', '/index.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/login' }); return res.end(); }
-      if (req.method === 'GET' && path.startsWith('/api/')) return json(res, 401, { error: 'Sign in to continue.' });
-      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 401, { error: 'Sign in to continue.' });
-    }
+    if (AUTH_CONFIGURED && !currentSession && path.startsWith('/api/data')) return json(res, 401, { error: 'Private cloud storage requires an account. Your public demo drafts remain on this device.' });
     if (BILLING_REQUIRED && currentSession && !path.startsWith('/api/billing/')) {
       const subscription = await getBillingSubscription(currentSession.user.id).catch(() => null);
       if (!billingEntitlement(subscription)) {
@@ -359,7 +349,6 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'POST' && path === '/api/chat') {
       if (!API_KEY) return json(res, 503, { error: 'The VEXUSN assistant is not configured yet. Add OPENAI_API_KEY to the server environment.' });
-      if (AUTH_CONFIGURED && !currentSession) return json(res, 401, { error: 'Sign in to use the assistant.' });
       if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
       try {
         const body = await readJson(req);
@@ -382,7 +371,6 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'POST' && path === '/api/generate') {
       if (!API_KEY) return json(res, 503, { error: 'AI drafting is not configured.' });
-      if (AUTH_CONFIGURED && !currentSession) return json(res, 401, { error: 'Sign in to continue.' });
       if (!limited(generationAttempts, req, 5, 60_000)) return json(res, 429, { error: 'Drafting limit reached. Try again in a minute.' });
       try { return json(res, 200, { documents: await generateDocuments(validateIntake(await readJson(req))) }); }
       catch (error) { console.warn('Draft generation failed', error.name || 'Error', error.status || 'no_status'); return json(res, error.status || 502, { error: error.status ? error.message : 'Draft generation failed. Please try again.' }); }
