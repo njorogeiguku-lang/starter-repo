@@ -196,7 +196,12 @@ async function runStudioPrompt(value){
   const prompt=String(value||'').trim();if(!prompt||studioBusy)return;
   studioBusy=true;const button=document.getElementById('studio-run'),note=document.getElementById('studio-note'),output=document.getElementById('studio-output'),copy=document.getElementById('studio-copy');
   button.disabled=true;button.textContent='Working…';note.textContent='VEXUSN is preparing your draft…';output.textContent='Generating…';copy.disabled=true;
-  const instruction={builder:'You are the VEXUSN AI Project Builder.',campaign:'You are the VEXUSN Campaign Studio.',affiliate:'You are the VEXUSN Affiliate Marketing Studio.',agents:'You are the VEXUSN AI Agent Studio.'}[studioMode];
+  const instruction={
+    builder:'Act as VEXUSN AI Project Builder. Complete the requested planning work now. Produce requirements, user journeys, feature breakdown, milestones, risks, acceptance criteria and next steps. Do not claim to deploy, publish, purchase, contact people, or access accounts.',
+    campaign:'Act as VEXUSN Campaign Studio. Create the actual campaign brief and ready-to-review assets: audience, offer, positioning, channels, content calendar, ad concepts, copy drafts, estimated budget assumptions, KPIs and launch checklist. Do not publish ads or spend money.',
+    affiliate:'Act as VEXUSN Affiliate Marketing Studio. Produce a practical programme and ready-to-use partner materials: programme structure, suitable partner profiles, commission assumptions, onboarding steps, promotional copy, tracking requirements, disclosure reminders and fraud safeguards. Do not enrol partners or make payments.',
+    agents:'Act as VEXUSN internal AI execution agent. Complete as much of the requested task as possible now and return the actual deliverable, not just a description of agents. Break multi-step work into steps, complete the steps possible within this response, and prepare drafts or checklists for the rest. If an action requires an external account, connected integration, or human approval, mark it as pending and explain what is needed. Never claim to have published, contacted, paid, or changed an external account.'
+  }[studioMode];
   try{
     const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:instruction+' '+prompt}]})});
     const result=await response.json().catch(()=>({}));
