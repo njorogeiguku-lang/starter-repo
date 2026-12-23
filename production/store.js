@@ -100,7 +100,7 @@ async function load(){
   }
   paymentEnabled=result.paymentEnabled===true;
   document.getElementById('checkout-submit').textContent=paymentEnabled?'Continue to secure payment':'Send order request';
-  document.querySelector('.store-disclaimer').textContent=paymentEnabled?'Sandbox checkout is handled by Pesapal. VEXUSN verifies payment status with Pesapal before updating the order.':'Order requests are sent to the seller for confirmation. Stock is not reserved and no payment is collected through this page.';
+  document.querySelector('.store-disclaimer').textContent=paymentEnabled?'Sandbox checkout is handled by Pesapal. Stock is reserved for up to 20 minutes while payment is pending. VEXUSN verifies payment status before updating the order.':'Order requests are sent to the seller for confirmation. Stock is not reserved and no payment is collected through this page.';
   render(result.storefront,result.products||[]);
  }catch(error){document.getElementById('store-name').textContent='Store unavailable';grid.replaceChildren(textNode('p',error.message||'Please try again later.','loading-card'));}
 }
