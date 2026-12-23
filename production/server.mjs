@@ -246,7 +246,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && ['/account', '/signup'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/auth/callback', '/auth/reset'].includes(path)) return sendFile(res, 'login.html');
     if (req.method === 'GET' && ['/login.css', '/login.js'].includes(path)) return sendFile(res, path.slice(1));
-    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: false, aiAvailable: Boolean(API_KEY), billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
+    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { ok: true, authRequired: AUTH_CONFIGURED, aiAvailable: Boolean(API_KEY), billingProvider: BILLING_PROVIDER, billingConfigured: BILLING_CONFIGURED, billingRequired: BILLING_REQUIRED });
 
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
