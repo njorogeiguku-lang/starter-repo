@@ -1,6 +1,8 @@
 name: VEXUSN live Render smoke check
 
 on:
+  push:
+    branches: ["vexusn-auth-redesign"]
   workflow_run:
     workflows: ["Node.js CI"]
     types: [completed]
@@ -45,7 +47,8 @@ jobs:
           if (!(home.headers.get('content-type') || '').includes('text/html')) {
             throw new Error('Homepage did not return HTML.');
           }
-          const workspaceMarkers = ['id=\"studio-prompt\"', 'id=\"studio-run\"', 'id=\"studio-output\"'];
+          const html = await home.text();
+          const workspaceMarkers = ['id="studio-prompt"', 'id="studio-run"', 'id="studio-output"'];
           for (const marker of workspaceMarkers) {
             if (!html.includes(marker)) throw new Error(`Homepage is missing prompt-first workspace marker: ${marker}`);
           }
