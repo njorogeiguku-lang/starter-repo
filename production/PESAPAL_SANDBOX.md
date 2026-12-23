@@ -10,7 +10,7 @@ Set these only in the Vercel Preview environment for `build/commerce-foundation`
 - `PESAPAL_CONSUMER_KEY` and `PESAPAL_CONSUMER_SECRET` from the Pesapal sandbox.
 - `VEXUSN_SITE_URL` to the stable public HTTPS staging origin.
 - `PESAPAL_IPN_ID` returned by IPN registration.
-- `SUPABASE_SERVICE_ROLE_KEY` for the isolated staging Supabase project only. It must remain server-side and is used to verify and persist provider callbacks.
+- `SUPABASE_SECRET_KEY` (`sb_secret_...`) for the isolated staging Supabase project only. It must remain server-side and is sent only in the `apikey` header. A legacy `SUPABASE_SERVICE_ROLE_KEY` is supported as a fallback.
 
 Do not use Production credentials, commit secrets, or send credentials in chat.
 
