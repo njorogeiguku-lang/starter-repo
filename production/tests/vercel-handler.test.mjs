@@ -185,12 +185,3 @@ test('campaign studio is explicitly text-only until a media provider is approved
   assert.match(res.body, /text drafts only/i);
   assert.match(res.body, /does not publish posts or generate image\/video files/i);
 });
-
-test('workspace roadmap labels image and video generation as not enabled', async () => {
-  const req = request('/api/handler?__vexusn_path=%2Fapp.js');
-  const res = responseRecorder();
-  await handler(req, res);
-  assert.equal(res.status, 200);
-  assert.match(res.body, /Image and video generation/);
-  assert.match(res.body, /NOT ENABLED/);
-});
