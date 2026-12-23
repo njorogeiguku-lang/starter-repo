@@ -593,6 +593,75 @@ const server = createServer(async (req, res) => {
         if (path.startsWith('/api/')) return json(res, 402, { error: 'Start a trial or activate your subscription to continue.' });
       }
     }
+    // Store management: all writes are scoped by Supabase RLS to the signed-in workspace.
+    if (path === '/api/storefront' && ['GET', 'PUT'].includes(req.method)) {
+      const session = await authenticated(req, res);
+      if (!session) return json(res, 401, { error: 'Sign in to manage your store.' });
+      const workspaceId = await workspaceFor(session);
+      if (req.method === 'GET') {
+        const result = await supabaseRest(`storefronts?select=id,workspace_id,slug,display_name,description,logo_url,is_active,created_at,updated_at&workspace_id=eq.${encodeURIComponent(workspaceId)}&limit=1`, session);
+        if (!result.ok) return json(res, 502, { error: 'Could not load your storefront.' });
+        return json(res, 200, { storefront: result.data?.[0] || null });
+      }
+      const body = await readJson(req);
+      const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase() : '';
+      const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
+      const description = typeof body.description === 'string' ? body.description.trim() : '';
+      const logoUrl = typeof body.logoUrl === 'string' ? body.logoUrl.trim() : '';
+      if (!/^[a-z0-9][a-z0-9-]{2,47}$/.test(slug) || displayName.length < 1 || displayName.length > 100 || description.length > 2000 || logoUrl.length > 2048) return json(res, 400, { error: 'Enter a valid store name and URL slug. Description and logo URL must be within their limits.' });
+      if (logoUrl && (!/^https:\/\//i.test(logoUrl) || !URL.canParse(logoUrl))) return json(res, 400, { error: 'The logo must use a valid HTTPS URL.' });
+      const payload = { workspace_id: workspaceId, slug, display_name: displayName, description, logo_url: logoUrl, is_active: body.isActive === true, updated_at: new Date().toISOString() };
+      const result = await supabaseRest('storefronts?on_conflict=workspace_id', session, { method: 'POST', body: payload, prefer: 'resolution=merge-duplicates,return=representation' });
+      if (!result.ok) return json(res, result.status === 409 ? 409 : 400, { error: 'Could not save the storefront. Check whether the store URL is already in use.' });
+      return json(res, 200, { storefront: result.data?.[0] || null });
+    }
+    if (path === '/api/products' && ['GET', 'POST'].includes(req.method)) {
+      const session = await authenticated(req, res);
+      if (!session) return json(res, 401, { error: 'Sign in to manage products.' });
+      const workspaceId = await workspaceFor(session);
+      if (req.method === 'GET') {
+        const result = await supabaseRest(`products?select=id,slug,name,description,image_urls,price_minor,currency,inventory_count,is_published,created_at,updated_at&workspace_id=eq.${encodeURIComponent(workspaceId)}&order=created_at.desc&limit=100`, session);
+        if (!result.ok) return json(res, 502, { error: 'Could not load products.' });
+        return json(res, 200, { products: result.data || [] });
+      }
+      const body = await readJson(req);
+      const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase() : '';
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const description = typeof body.description === 'string' ? body.description.trim() : '';
+      const images = Array.isArray(body.imageUrls) ? body.imageUrls : [];
+      const priceMinor = Number(body.priceMinor), currency = typeof body.currency === 'string' ? body.currency.toUpperCase() : 'KES';
+      const inventoryCount = body.inventoryCount === null || body.inventoryCount === undefined ? null : Number(body.inventoryCount);
+      if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(slug) || name.length < 1 || name.length > 160 || description.length > 10000 || !Number.isSafeInteger(priceMinor) || priceMinor < 1 || !/^[A-Z]{3}$/.test(currency) || (inventoryCount !== null && (!Number.isSafeInteger(inventoryCount) || inventoryCount < 0)) || images.length > 8 || images.some(item => typeof item !== 'string' || item.length > 2048 || !/^https:\/\//i.test(item) || !URL.canParse(item))) return json(res, 400, { error: 'Check the product name, URL slug, price, currency, stock and image URLs.' });
+      const payload = { workspace_id: workspaceId, slug, name, description, image_urls: images, price_minor: priceMinor, currency, inventory_count: inventoryCount, is_published: body.isPublished === true };
+      const result = await supabaseRest('products', session, { method: 'POST', body: payload, prefer: 'return=representation' });
+      if (!result.ok) return json(res, result.status === 409 ? 409 : 400, { error: 'Could not create product. Check for a duplicate product URL or invalid fields.' });
+      return json(res, 201, { product: result.data?.[0] || null });
+    }
+    const productRoute = path.match(/^\/api\/products\/([0-9a-f-]{36})$/i);
+    if (productRoute && ['PATCH', 'DELETE'].includes(req.method)) {
+      const session = await authenticated(req, res);
+      if (!session) return json(res, 401, { error: 'Sign in to manage products.' });
+      const workspaceId = await workspaceFor(session), productId = productRoute[1];
+      if (req.method === 'DELETE') {
+        const result = await supabaseRest(`products?id=eq.${encodeURIComponent(productId)}&workspace_id=eq.${encodeURIComponent(workspaceId)}`, session, { method: 'DELETE', prefer: 'return=minimal' });
+        if (!result.ok) return json(res, 400, { error: 'Could not delete this product.' });
+        return json(res, 200, { deleted: true });
+      }
+      const body = await readJson(req), patch = { updated_at: new Date().toISOString() };
+      if (body.name !== undefined) { if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 160) return json(res, 400, { error: 'Enter a valid product name.' }); patch.name = body.name.trim(); }
+      if (body.description !== undefined) { if (typeof body.description !== 'string' || body.description.length > 10000) return json(res, 400, { error: 'Product description is too long.' }); patch.description = body.description; }
+      if (body.slug !== undefined) { if (typeof body.slug !== 'string' || !/^[a-z0-9][a-z0-9-]{1,79}$/.test(body.slug)) return json(res, 400, { error: 'Enter a valid product URL slug.' }); patch.slug = body.slug; }
+      if (body.priceMinor !== undefined) { if (!Number.isSafeInteger(body.priceMinor) || body.priceMinor < 1) return json(res, 400, { error: 'Enter a valid product price.' }); patch.price_minor = body.priceMinor; }
+      if (body.inventoryCount !== undefined) { if (body.inventoryCount !== null && (!Number.isSafeInteger(body.inventoryCount) || body.inventoryCount < 0)) return json(res, 400, { error: 'Enter a valid stock count.' }); patch.inventory_count = body.inventoryCount; }
+      if (body.isPublished !== undefined) { if (typeof body.isPublished !== 'boolean') return json(res, 400, { error: 'Product publication status must be true or false.' }); patch.is_published = body.isPublished; }
+      if (body.imageUrls !== undefined) { if (!Array.isArray(body.imageUrls) || body.imageUrls.length > 8 || body.imageUrls.some(item => typeof item !== 'string' || item.length > 2048 || !/^https:\/\//i.test(item) || !URL.canParse(item))) return json(res, 400, { error: 'Use up to eight valid HTTPS image URLs.' }); patch.image_urls = body.imageUrls; }
+      if (Object.keys(patch).length === 1) return json(res, 400, { error: 'No product changes were supplied.' });
+      const result = await supabaseRest(`products?id=eq.${encodeURIComponent(productId)}&workspace_id=eq.${encodeURIComponent(workspaceId)}`, session, { method: 'PATCH', body: patch, prefer: 'return=representation' });
+      if (!result.ok) return json(res, 400, { error: 'Could not update this product.' });
+      if (!result.data?.length) return json(res, 404, { error: 'Product not found in this workspace.' });
+      return json(res, 200, { product: result.data[0] });
+    }
+
     if (req.method === 'GET' && path === '/api/data') {
       if (!currentSession) return json(res, 503, { error: 'Cloud storage is not configured.' });
       const [docsResult, workflowsResult] = await Promise.all([
