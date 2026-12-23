@@ -66,7 +66,7 @@ test('Pesapal payment migration is server-only, idempotent, and inventory-aware'
   assert.match(migration, /p_status_code = 1/);
   assert.match(migration, /p_status_code = 3/);
   assert.match(migration, /expected_amount_minor <> round\(p_amount \* 100\)::bigint/);
-  assert.match(migration, /inventory_count = p\.inventory_count - i\.quantity/);
+  assert.match(migration, /inventory_count = inventory_count - v_item\.quantity/);
   assert.match(migration, /on conflict \(order_id, affiliate_id\) do nothing/);
   assert.doesNotMatch(migration, /security definer/i);
 });
