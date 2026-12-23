@@ -9,13 +9,13 @@ A standalone agency workflow and document automation app, independent from Taxio
 
 ## Deploy the production version
 
-Follow [production/README.md](production/README.md). Before launch, connect a private GitHub repository, configure Supabase Auth/Postgres and SMTP, configure Paystack monthly plans and webhooks, enter provider secrets in Render, review the paid always-on plan, and verify account creation, email confirmation, password reset, billing/refunds, cross-account isolation, and mobile layouts.
+Follow [production/README.md](production/README.md). Before launch, connect a private GitHub repository, configure Supabase Auth/Postgres and SMTP, prepare Pesapal sandbox credentials after implementation, enter approved provider secrets in Render, review the paid always-on plan, and verify account creation, email confirmation, password reset, billing/refunds, cross-account isolation, and mobile layouts.
 
 The production app is not deployed yet. It needs your GitHub, Supabase, and Render accounts and their project settings. Do not commit `.env.local` or paste API keys into chat.
 
 ## Production readiness boundary
 
-This is a production-oriented foundation, not a compliance certification or a fully verified commercial service. Paystack subscriptions and the 30-day card-backed trial are implemented but require an approved merchant account, production plans, private secret configuration, and end-to-end sandbox verification before live use. Team invitations, enterprise SSO, formal privacy/legal documents, and independent security review are still required before handling sensitive client records. Each account gets its own workspace; team sharing is not implemented yet. OpenAI drafting uses `store: false`, which is not a zero-retention guarantee.
+This is a production-oriented foundation, not a compliance certification or a fully verified commercial service. Paystack has been removed. Pesapal sandbox checkout is not implemented yet, and all payment actions are disabled until its full lifecycle is tested. Team invitations, enterprise SSO, formal privacy/legal documents, and independent security review are still required before handling sensitive client records. Each account gets its own workspace; team sharing is not implemented yet. OpenAI drafting uses `store: false`, which is not a zero-retention guarantee.
 
 See [PRODUCT_PLAN.md](PRODUCT_PLAN.md) for the product and revenue plan.
 
