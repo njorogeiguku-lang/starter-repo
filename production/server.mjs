@@ -9,7 +9,7 @@ import { createPesapalClient } from './pesapal.mjs';
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || '127.0.0.1';
-const IS_PUBLIC = !['127.0.0.1', '::1', 'localhost'].includes(HOST);
+const IS_PUBLIC = process.env.VERCEL === '1' || !['127.0.0.1', '::1', 'localhost'].includes(HOST);
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -471,7 +471,7 @@ async function verifyPesapalNotice(trackingId, merchantReference = '') {
   return { status: applied.data?.status || 'pending', orderNumber: attempt.merchant_reference };
 }
 
-const server = createServer(async (req, res) => {
+export async function handleRequest(req, res) {
   try {
     const url = new URL(req.url || '/', 'http://localhost'), path = url.pathname;
     if (req.method === 'POST' && path === '/api/billing/webhook') return await handleBillingWebhook(req, res);
@@ -1168,9 +1168,12 @@ const server = createServer(async (req, res) => {
     if (!res.headersSent) return json(res, error.status || 500, { error: error.status ? error.message : 'The request could not be completed.' });
     res.destroy();
   }
-});
+}
 
-server.requestTimeout = 30_000;
-server.headersTimeout = 35_000;
-server.keepAliveTimeout = 5_000;
-server.listen(PORT, HOST, () => console.log(`VEXUSN AI production app listening on ${HOST}:${PORT}${AUTH_CONFIGURED ? ' with managed authentication configured' : ' in local demo mode'}`));
+if (process.env.VERCEL !== '1') {
+  const server = createServer(handleRequest);
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 35_000;
+  server.keepAliveTimeout = 5_000;
+  server.listen(PORT, HOST, () => console.log(`VEXUSN AI production app listening on ${HOST}:${PORT}${AUTH_CONFIGURED ? ' with managed authentication configured' : ' in local demo mode'}`));
+}
