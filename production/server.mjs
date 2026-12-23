@@ -13,6 +13,7 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const SESSION_SECRET = process.env.VEXUSN_SESSION_SECRET || '';
 const AUTH_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && SESSION_SECRET);
+const SUPABASE_CONFIG_PRESENT = Boolean(SUPABASE_URL || SUPABASE_ANON_KEY);
 const BILLING_PROVIDER = 'pesapal';
 const BILLING_CONFIGURED = false;
 const BILLING_REQUIRED = false;
@@ -26,9 +27,9 @@ const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
 
-if (IS_PUBLIC && !AUTH_CONFIGURED) throw new Error('Refusing public startup: configure Supabase Auth and VEXUSN_SESSION_SECRET first.');
+if (IS_PUBLIC && SUPABASE_CONFIG_PRESENT && !AUTH_CONFIGURED) throw new Error('Incomplete public auth configuration: set SUPABASE_URL, SUPABASE_ANON_KEY, and VEXUSN_SESSION_SECRET together, or leave both Supabase values unset for public demo mode.');
 if (AUTH_CONFIGURED && SESSION_SECRET.length < 32) throw new Error('VEXUSN_SESSION_SECRET must contain at least 32 characters.');
-if (IS_PUBLIC && !SUPABASE_URL.startsWith('https://')) throw new Error('Refusing public startup: SUPABASE_URL must use HTTPS.');
+if (IS_PUBLIC && AUTH_CONFIGURED && !SUPABASE_URL.startsWith('https://')) throw new Error('Refusing public startup: SUPABASE_URL must use HTTPS.');
 
 const documentSchema = {
   type: 'object', additionalProperties: false,
