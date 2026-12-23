@@ -194,3 +194,12 @@ test('sign-in page uses the VEXUSN brand consistently', async () => {
   assert.match(res.body, /VEXUSN/);
   assert.doesNotMatch(res.body, /FlowForge/i);
 });
+
+test('campaign studio serves its no-cost local template generator', async () => {
+  const req = request('/api/handler?__vexusn_path=%2Fcampaigns.js');
+  const res = responseRecorder();
+  await handler(req, res);
+  assert.equal(res.status, 200);
+  assert.match(res.body, /buildTemplateCampaign/);
+  assert.match(res.body, /No external AI call was made/);
+});
