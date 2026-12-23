@@ -16,7 +16,7 @@ before(async () => {
   child = spawn(process.execPath, ['production/server.mjs'], {
     env: {
       ...process.env,
-      NODE_ENV: 'test',
+      NODE_ENV: 'production',
       HOST: '127.0.0.1',
       PORT: String(port),
       SUPABASE_URL: 'https://example.supabase.co',
@@ -75,7 +75,7 @@ test('write requests reject cross-origin submissions', async () => {
 test('request body limit rejects oversized payloads', async () => {
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Origin: baseUrl, 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: 'a'.repeat(1_000_100), password: 'irrelevant' })
   });
   assert.equal(response.status, 413);
@@ -84,7 +84,7 @@ test('request body limit rejects oversized payloads', async () => {
 test('malformed JSON is rejected cleanly', async () => {
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Origin: baseUrl, 'Content-Type': 'application/json' },
     body: '{not-json'
   });
   assert.equal(response.status, 400);
