@@ -166,7 +166,7 @@ function renderAssistant() {
 }
 function saveAssistantHistory() { try { localStorage.setItem(assistantHistoryKey, JSON.stringify(assistantMessages.slice(-80))); } catch { notify('Conversation could not be saved in this browser.'); } }
 async function sendAssistantMessage(value) {
-  const content = String(value || '').trim(); if (!content || assistantBusy) return;
+  const content = String(value || '').trim(); if (!content || assistantBusy || !aiAvailable) return;
   assistantMessages.push({ role: 'user', content }); assistantMessages = assistantMessages.slice(-80); saveAssistantHistory(); renderAssistant();
   const input = document.getElementById('assistant-input'), button = document.getElementById('assistant-send');
   assistantBusy = true; button.disabled = true; input.value = ''; input.disabled = true;
@@ -315,7 +315,8 @@ async function createProductWithAgent(event) {
   event.preventDefault();
   const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('agent-product-feedback');
   const price=Number(document.getElementById('agent-product-price').value),stockValue=document.getElementById('agent-product-stock').value;
-  if(!aiAvailable){feedback.textContent='AI listing drafts are disabled in this no-cost preview. Use the manual Add product form instead.';return;}\n  button.disabled=true;feedback.textContent='The AI listing agent is drafting and saving your product…';
+  if(!aiAvailable){feedback.textContent='AI listing drafts are disabled in this no-cost preview. Use the manual Add product form instead.';return;}
+  button.disabled=true;feedback.textContent='The AI listing agent is drafting and saving your product…';
   try{
     const response=await fetch('/api/agents/product-listing',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:document.getElementById('agent-product-idea').value,price,inventoryCount:stockValue===''?null:Number(stockValue),imageUrl:document.getElementById('agent-product-image').value.trim()})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'The listing agent could not create this draft.');
@@ -342,7 +343,7 @@ function roadmap() { showModal(`<div class="eyebrow">THE ROADMAP</div><h2>Built 
 
 document.getElementById('assistant-form').addEventListener('submit',event=>{event.preventDefault();const input=document.getElementById('assistant-input');sendAssistantMessage(input.value);});
 document.getElementById('assistant-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('assistant-form').requestSubmit();}});
-document.getElementById('clear-chat').onclick=()=>{if(!assistantMessages.length)return;if(!confirm('Clear this browser’s assistant conversation?'))return;assistantMessages=[];saveAssistantHistory();renderAssistant();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet.';};
+document.getElementById('clear-chat').onclick=()=>{if(!assistantMessages.length)return;if(!confirm('Clear this browser’s assistant conversation?'))return;assistantMessages=[];saveAssistantHistory();renderAssistant();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI chat is disabled in this no-cost preview. No AI API calls are made; template client packs remain available.';};
 document.querySelectorAll('.nav-item').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.view));
 document.getElementById('store-settings-form').addEventListener('submit',saveStoreSettings);
 document.getElementById('agent-product-form').addEventListener('submit',createProductWithAgent);
