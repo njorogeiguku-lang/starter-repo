@@ -6,6 +6,7 @@ process.env.VERCEL = '1';
 process.env.NODE_ENV = 'production';
 process.env.SUPABASE_URL = 'https://vexusn-test.supabase.co';
 process.env.SUPABASE_ANON_KEY = 'public-test-key';
+process.env.SUPABASE_SECRET_KEY = 'sb_secret_test_key';
 process.env.VEXUSN_SESSION_SECRET = 'test-session-secret-with-more-than-thirty-two-characters';
 process.env.VEXUSN_SITE_URL = 'https://vexusn-staging.test';
 
@@ -202,4 +203,48 @@ test('campaign studio serves its no-cost local template generator', async () => 
   assert.equal(res.status, 200);
   assert.match(res.body, /buildTemplateCampaign/);
   assert.match(res.body, /No external AI call was made/);
+});
+
+test('public storefront orders use the server-only RPC and secret API key', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ url: target, headers: options.headers || {} });
+    if (target.includes('/storefronts?')) {
+      return new Response(JSON.stringify([{ workspace_id: '11111111-1111-4111-8111-111111111111' }]), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
+    }
+    if (target.includes('/rpc/create_vexusn_public_store_order')) {
+      return new Response(JSON.stringify({
+        id: '33333333-3333-4333-8333-333333333333',
+        order_number: 'VX-TEST-ORDER',
+        status: 'pending',
+        currency: 'KES',
+        total_minor: 12500
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    throw new Error('Unexpected Supabase request in public checkout test: ' + target);
+  };
+  try {
+    const req = jsonRequest('/api/public/store/order', 'POST', {
+      storeSlug: 'pilot-store',
+      buyerLabel: 'Test Buyer',
+      buyerContact: 'buyer@example.test',
+      requestId: '22222222-2222-4222-8222-222222222222',
+      items: [{ productId: '44444444-4444-4444-8444-444444444444', quantity: 1 }]
+    });
+    const res = responseRecorder();
+    await handler(req, res);
+    assert.equal(res.status, 201);
+    assert.equal(JSON.parse(res.body).paymentRequired, false);
+    const rpc = calls.find(call => call.url.includes('/rpc/create_vexusn_public_store_order'));
+    assert.ok(rpc, 'public checkout must use its dedicated server-only RPC');
+    assert.equal(rpc.headers.apikey, 'sb_secret_test_key');
+    assert.equal(rpc.headers.Authorization, undefined);
+    assert.equal(calls.some(call => call.url.includes('/rpc/create_vexusn_store_order')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
