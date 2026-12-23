@@ -24,6 +24,12 @@
 <label class="store-publish"><input id="store-active" type="checkbox"> Make storefront public</label>
 <div class="modal-actions"><button class="primary-button" type="submit">Save storefront</button></div></form><p class="store-feedback" id="store-feedback" role="status"></p></section>
 <section class="panel"><div class="panel-heading"><div><h2>Add a product</h2><p>Prices are entered in KES.</p></div></div>
+<div class="agent-card"><div class="agent-heading"><span class="agent-spark">✦</span><div><strong>AI listing agent</strong><small>Turn a rough product idea into a saved draft.</small></div></div>
+<form id="agent-product-form"><div class="field"><label for="agent-product-idea">Describe the product</label><textarea id="agent-product-idea" maxlength="3000" required placeholder="What is it, what is it made of, and what details should customers know?"></textarea></div>
+<div class="form-row"><div class="field"><label for="agent-product-price">Your price (KES)</label><input id="agent-product-price" type="number" min="1" step="0.01" required placeholder="1500"></div><div class="field"><label for="agent-product-stock">Stock (optional)</label><input id="agent-product-stock" type="number" min="0" step="1" placeholder="Unlimited"></div></div>
+<div class="field"><label for="agent-product-image">Image URL (optional)</label><input id="agent-product-image" type="url" placeholder="https://…"></div>
+<div class="modal-actions"><button class="primary-button" type="submit">Create product draft with AI ✦</button></div><p class="store-feedback" id="agent-product-feedback" role="status"></p></form></div>
+<p class="manual-product-label">Or add a product manually</p>
 <form id="product-create-form"><div class="field"><label for="product-name">Product name</label><input id="product-name" maxlength="160" required placeholder="e.g. Handmade basket"></div>
 <div class="field"><label for="product-slug">Product URL name</label><input id="product-slug" maxlength="80" pattern="[a-z0-9][a-z0-9-]{1,79}" required placeholder="handmade-basket"></div>
 <div class="field"><label for="product-description">Description</label><textarea id="product-description" maxlength="10000" placeholder="Describe the product…"></textarea></div>
