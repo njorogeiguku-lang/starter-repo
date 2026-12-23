@@ -97,7 +97,7 @@ test("VEXUSN Media Engine submits a model job and polls same-origin generated as
     assert.equal(requests[0].url, "https://media.vexusn.test/v1/generations");
     assert.equal(requests[0].authorization, "Bearer test-worker-token");
     assert.equal(requests[0].body.task, "text-to-image");
-    assert.equal(requests[0].body.model, "Qwen/Qwen-Image");
+    assert.equal(requests[0].body.model, "stabilityai/stable-diffusion-xl-base-1.0");
     const status = await mediaStatus(started.job, "user-123");
     assert.equal(requests[1].url, "https://media.vexusn.test/v1/generations/job-12345678");
     assert.equal(requests[1].authorization, "Bearer test-worker-token");
