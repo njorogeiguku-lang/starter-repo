@@ -67,3 +67,10 @@
 .agent-card .primary-button{width:100%}
 .manual-product-label{font-size:10px;color:var(--muted);margin:4px 0 12px}
 [data-theme="light"] .agent-card{background:#fbfaff;border-color:#e7e1fa}
+
+.store-order-card{border:1px solid var(--line);border-radius:9px;padding:13px;margin:9px 0;background:var(--bg)}
+.store-order-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.store-order-top strong{font-size:12px}
+.store-order-meta{font-size:10px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.store-order-lines{padding-left:18px;font-size:10px;line-height:1.7;color:var(--muted)}
+.store-order-total{display:block;font-size:12px;margin:10px 0}
+.store-order-card .secondary-button{font-size:10px}
