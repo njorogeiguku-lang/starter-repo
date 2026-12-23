@@ -45,7 +45,11 @@ jobs:
           if (!(home.headers.get('content-type') || '').includes('text/html')) {
             throw new Error('Homepage did not return HTML.');
           }
-          console.log('PASS homepage: HTTP 200, HTML served without redirect');
+          const workspaceMarkers = ['id=\"studio-prompt\"', 'id=\"studio-run\"', 'id=\"studio-output\"'];
+          for (const marker of workspaceMarkers) {
+            if (!html.includes(marker)) throw new Error(`Homepage is missing prompt-first workspace marker: ${marker}`);
+          }
+          console.log('PASS homepage: HTTP 200, prompt-first studio workspace markers present');
 
           const health = await (await get('/api/health')).json();
           if (health.ok !== true) throw new Error('Health endpoint did not report ok=true.');
