@@ -25,7 +25,7 @@ const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' :
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const BILLING_KEY = BILLING_SECRET ? createHash('sha256').update(BILLING_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
@@ -428,6 +428,8 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && /^\/s\/[a-z0-9][a-z0-9-]{2,47}$/i.test(path)) return sendFile(res, 'store.html');
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
     if (req.method === 'GET' && path === '/campaigns') return sendFile(res, 'campaigns.html');
+    if (req.method === 'GET' && path === '/affiliates') return sendFile(res, 'affiliates.html');
+    if (req.method === 'GET' && ['/affiliates.js', '/affiliates.css'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && ['/campaigns.js', '/campaigns.css'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && ['/billing.css', '/billing.js'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && ['/login', '/login.html', '/auth/callback', '/auth/reset'].includes(path)) {
@@ -718,6 +720,34 @@ const server = createServer(async (req, res) => {
         console.warn('Product listing agent failed', error.name || 'Error');
         return json(res, 502, { error: 'The listing agent is temporarily unavailable. Please retry.' });
       } finally { clearTimeout(timer); }
+    }
+    if (path === '/api/affiliates' && ['GET', 'POST'].includes(req.method)) {
+      const session = await authenticated(req, res);
+      if (!session) return json(res, 401, { error: 'Sign in to use the affiliate programme.' });
+      if (req.method === 'GET') {
+        const mine = await supabaseRest(`affiliates?select=id,workspace_id,referral_code,commission_bps,is_active,created_at&user_id=eq.${encodeURIComponent(session.user.id)}&order=created_at.desc&limit=50`, session);
+        if (!mine.ok) return json(res, 502, { error: 'Could not load your affiliate applications.' });
+        const commissions = [];
+        for (const affiliate of mine.data || []) {
+          const ledger = await supabaseRest(`affiliate_commissions?select=id,amount_minor,currency,status,created_at&affiliate_id=eq.${encodeURIComponent(affiliate.id)}&order=created_at.desc&limit=100`, session);
+          if (!ledger.ok) return json(res, 502, { error: 'Could not load your commission ledger.' });
+          commissions.push(...(ledger.data || []).map(item => ({ ...item, affiliate_id: affiliate.id })));
+        }
+        return json(res, 200, { affiliates: mine.data || [], commissions });
+      }
+      const body = await readJson(req);
+      const slug = typeof body.storeSlug === 'string' ? body.storeSlug.trim().toLowerCase() : '';
+      if (!/^[a-z0-9][a-z0-9-]{2,47}$/.test(slug)) return json(res, 400, { error: 'Enter a valid public store URL name.' });
+      const store = await supabaseRest(`storefronts?select=workspace_id,slug,display_name&slug=eq.${encodeURIComponent(slug)}&is_active=eq.true&limit=1`, session);
+      if (!store.ok || !store.data?.[0]) return json(res, 404, { error: 'That public storefront could not be found.' });
+      const workspaceId = store.data[0].workspace_id;
+      const existing = await supabaseRest(`affiliates?select=id,workspace_id,referral_code,commission_bps,is_active,created_at&workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(session.user.id)}&limit=1`, session);
+      if (!existing.ok) return json(res, 502, { error: 'Could not check your affiliate application.' });
+      if (existing.data?.[0]) return json(res, 200, { affiliate: existing.data[0], alreadyEnrolled: true });
+      const affiliate = { workspace_id: workspaceId, user_id: session.user.id, referral_code: randomBytes(9).toString('base64url'), commission_bps: 1000, is_active: true };
+      const created = await supabaseRest('affiliates', session, { method: 'POST', body: affiliate, prefer: 'return=representation' });
+      if (!created.ok || !created.data?.[0]) return json(res, created.status === 409 ? 409 : 400, { error: 'Could not create the affiliate application. Check whether you are already enrolled.' });
+      return json(res, 201, { affiliate: created.data[0], store: store.data[0] });
     }
     if (path === '/api/products' && ['GET', 'POST'].includes(req.method)) {
       const session = await authenticated(req, res);
