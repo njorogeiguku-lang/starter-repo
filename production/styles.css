@@ -56,3 +56,14 @@
 .store-product-row .secondary-button{font-size:9px;padding:7px 9px;white-space:nowrap}
 .store-note{font-size:10px;line-height:1.6;color:var(--muted);margin:12px 2px}
 @media(max-width:760px){.store-layout{grid-template-columns:1fr}.store-product-row{flex-wrap:wrap}.store-product-info{flex-basis:100%}.store-product-row .secondary-button{flex:1}}
+
+.agent-card{padding:14px;margin:0 0 15px;border:1px solid #39334d;border-radius:10px;background:linear-gradient(145deg,#171520,#111216)}
+.agent-heading{display:flex;align-items:center;gap:10px;margin-bottom:13px}
+.agent-spark{width:31px;height:31px;border-radius:9px;display:grid;place-items:center;background:#29223d;color:#b8aaff;font-size:17px}
+.agent-heading strong,.agent-heading small{display:block}
+.agent-heading strong{font-size:11px}
+.agent-heading small{font-size:9px;color:var(--muted);margin-top:3px}
+.agent-card .field textarea{min-height:88px}
+.agent-card .primary-button{width:100%}
+.manual-product-label{font-size:10px;color:var(--muted);margin:4px 0 12px}
+[data-theme="light"] .agent-card{background:#fbfaff;border-color:#e7e1fa}
