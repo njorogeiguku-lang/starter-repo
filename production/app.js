@@ -3,6 +3,7 @@ const templates = [
   { id: 'brief', name: 'Project brief', desc: 'Align your team around the client’s goals.', icon: '▤', cls: 'ic-blue', type: 'Project setup' },
   { id: 'kickoff', name: 'Kickoff checklist', desc: 'Make the handoff to delivery feel effortless.', icon: '✓', cls: 'ic-green', type: 'Client onboarding' }
 ];
+// Keep the historical storage keys so existing local drafts and preferences survive the VEXUSN rebrand.
 const key = 'flowforge-ai-state-v1', cloudUiKey = 'flowforge-ai-cloud-ui-v1';
 const steps = ['Intake captured', 'Proposal reviewed', 'Project brief shared', 'Kickoff ready'];
 let legacyState = loadState(), state = { ...legacyState, docs: [], workflows: [] }, editingId = null, toastTimer;
