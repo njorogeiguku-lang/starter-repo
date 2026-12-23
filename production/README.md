@@ -56,7 +56,7 @@ Configure the Reset password template to use:
 
 The app verifies the one-time token server-side and stores the resulting session in an encrypted HttpOnly cookie. Confirm the SMTP sender and deliverability before inviting real customers.
 
-Apply the repository migrations to the isolated staging project in order. The latest migration retires Paystack as a storefront payment provider. Historical billing tables are retained for data safety but are not connected to a live checkout route.
+Apply the repository migrations to the isolated staging project in order. Recent staging migrations retire Paystack as a storefront provider, harden the SECURITY DEFINER order function with an empty search path, move workspace authorization lookups behind private-schema helpers, and restrict referral events to server-side access. Historical billing tables are retained for data safety but are not connected to a live checkout route.
 
 ## Pesapal sandbox setup
 
