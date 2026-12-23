@@ -57,52 +57,90 @@ test("Gateway credit exhaustion is returned as a safe service-unavailable respon
 });
 
 
-test("Higgsfield stays unavailable without both server-side credential parts", async () => {
-  const previousId = process.env.HIGGSFIELD_API_KEY_ID;
-  const previousSecret = process.env.HIGGSFIELD_API_KEY_SECRET;
-  delete process.env.HIGGSFIELD_API_KEY_ID;
-  delete process.env.HIGGSFIELD_API_KEY_SECRET;
+test("VEXUSN Media Engine is unavailable until its private worker is configured", async () => {
+  const previousUrl = process.env.VEXUSN_GENERATION_API_URL;
+  const previousToken = process.env.VEXUSN_GENERATION_API_TOKEN;
+  delete process.env.VEXUSN_GENERATION_API_URL;
+  delete process.env.VEXUSN_GENERATION_API_TOKEN;
   try {
-    assert.equal(providerStatus().higgsfield.configured, false);
-    await assert.rejects(startMedia("test prompt", "image", "user-123"), error => error.status === 503);
+    assert.equal(providerStatus().vexusnMedia.configured, false);
+    await assert.rejects(startMedia("test prompt", "image", "user-123"), error => error.status === 503 && /VEXUSN Media Engine/i.test(error.message));
   } finally {
-    if (previousId === undefined) delete process.env.HIGGSFIELD_API_KEY_ID; else process.env.HIGGSFIELD_API_KEY_ID = previousId;
-    if (previousSecret === undefined) delete process.env.HIGGSFIELD_API_KEY_SECRET; else process.env.HIGGSFIELD_API_KEY_SECRET = previousSecret;
+    if (previousUrl === undefined) delete process.env.VEXUSN_GENERATION_API_URL; else process.env.VEXUSN_GENERATION_API_URL = previousUrl;
+    if (previousToken === undefined) delete process.env.VEXUSN_GENERATION_API_TOKEN; else process.env.VEXUSN_GENERATION_API_TOKEN = previousToken;
   }
 });
 
-test("Higgsfield image submission and status polling use documented key-pair auth", async () => {
+test("VEXUSN Media Engine submits a model job and polls same-origin generated assets", async () => {
   const originalFetch = globalThis.fetch;
   const previous = {
-    id: process.env.HIGGSFIELD_API_KEY_ID,
-    secret: process.env.HIGGSFIELD_API_KEY_SECRET,
+    url: process.env.VEXUSN_GENERATION_API_URL,
+    token: process.env.VEXUSN_GENERATION_API_TOKEN,
     session: process.env.VEXUSN_SESSION_SECRET
   };
-  process.env.HIGGSFIELD_API_KEY_ID = "test-key-id";
-  process.env.HIGGSFIELD_API_KEY_SECRET = "test-key-secret";
+  process.env.VEXUSN_GENERATION_API_URL = "https://media.vexusn.test";
+  process.env.VEXUSN_GENERATION_API_TOKEN = "test-worker-token";
   process.env.VEXUSN_SESSION_SECRET = "test-session-secret-with-at-least-32-characters";
   const requests = [];
   globalThis.fetch = async (url, options) => {
-    requests.push({ url: String(url), authorization: options.headers.Authorization, idempotency: options.headers["Idempotency-Key"] });
+    requests.push({ url: String(url), authorization: options.headers.Authorization, body: options.body ? JSON.parse(options.body) : null });
     const payload = requests.length === 1
-      ? { request_id: "12345678-abcd-1234-abcd-123456789abc", status: "queued", status_url: "https://api.higgsfield.ai/requests/12345678-abcd-1234-abcd-123456789abc/status" }
-      : { status: "completed", images: [{ url: "https://cdn.example.test/result.png" }] };
+      ? { id: "job_12345678", status: "queued" }
+      : { id: "job_12345678", status: "completed", images: ["https://media.vexusn.test/v1/assets/job_12345678/output.png"], video: null };
     return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
-    assert.equal(providerStatus().higgsfield.configured, true);
+    const providers = providerStatus();
+    assert.equal(providers.vexusnMedia.configured, true);
+    assert.equal(providers.vexusnMedia.via, "self-hosted-diffusers");
     const started = await startMedia("A blue geometric abstract illustration", "image", "user-123");
-    assert.equal(requests[0].url, "https://api.higgsfield.ai/higgsfield-ai/soul/v2/standard");
-    assert.equal(requests[0].authorization, "Key test-key-id:test-key-secret");
-    assert.ok(requests[0].idempotency);
+    assert.equal(requests[0].url, "https://media.vexusn.test/v1/generations");
+    assert.equal(requests[0].authorization, "Bearer test-worker-token");
+    assert.equal(requests[0].body.task, "text-to-image");
+    assert.equal(requests[0].body.model, "Qwen/Qwen-Image");
     const status = await mediaStatus(started.job, "user-123");
-    assert.equal(requests[1].url, "https://api.higgsfield.ai/requests/12345678-abcd-1234-abcd-123456789abc/status");
-    assert.equal(requests[1].authorization, "Key test-key-id:test-key-secret");
+    assert.equal(requests[1].url, "https://media.vexusn.test/v1/generations/job_12345678");
+    assert.equal(requests[1].authorization, "Bearer test-worker-token");
     assert.equal(status.status, "completed");
-    assert.deepEqual(status.images, ["https://cdn.example.test/result.png"]);
+    assert.deepEqual(status.images, ["https://media.vexusn.test/v1/assets/job_12345678/output.png"]);
+    assert.equal(status.video, null);
+    await assert.rejects(mediaStatus(started.job, "another-user"), error => error.status === 403);
   } finally {
     globalThis.fetch = originalFetch;
-    for (const [key, value] of Object.entries({ HIGGSFIELD_API_KEY_ID: previous.id, HIGGSFIELD_API_KEY_SECRET: previous.secret, VEXUSN_SESSION_SECRET: previous.session })) {
+    for (const [key, value] of Object.entries({ VEXUSN_GENERATION_API_URL: previous.url, VEXUSN_GENERATION_API_TOKEN: previous.token, VEXUSN_SESSION_SECRET: previous.session })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("VEXUSN Media Engine rejects asset URLs outside its configured origin", async () => {
+  const originalFetch = globalThis.fetch;
+  const previous = {
+    url: process.env.VEXUSN_GENERATION_API_URL,
+    token: process.env.VEXUSN_GENERATION_API_TOKEN,
+    session: process.env.VEXUSN_SESSION_SECRET
+  };
+  process.env.VEXUSN_GENERATION_API_URL = "https://media.vexusn.test";
+  process.env.VEXUSN_GENERATION_API_TOKEN = "test-worker-token";
+  process.env.VEXUSN_SESSION_SECRET = "test-session-secret-with-at-least-32-characters";
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    status: "completed",
+    images: ["https://untrusted.example.test/output.png", "http://media.vexusn.test/insecure.png"]
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const started = { job: "" };
+    const { startMedia: start } = await import("../ai-providers.mjs?gateway-test");
+    globalThis.fetch = async () => new Response(JSON.stringify({ id: "job_87654321", status: "queued" }), { status: 202, headers: { "content-type": "application/json" } });
+    started.job = (await start("A landscape", "image", "user-456")).job;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      status: "completed",
+      images: ["https://untrusted.example.test/output.png", "http://media.vexusn.test/insecure.png"]
+    }), { status: 200, headers: { "content-type": "application/json" } });
+    const result = await mediaStatus(started.job, "user-456");
+    assert.deepEqual(result.images, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries({ VEXUSN_GENERATION_API_URL: previous.url, VEXUSN_GENERATION_API_TOKEN: previous.token, VEXUSN_SESSION_SECRET: previous.session })) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
   }
