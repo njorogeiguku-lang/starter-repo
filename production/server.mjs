@@ -26,7 +26,7 @@ const MODEL = process.env.OPENAI_MODEL || 'gpt-6-astra';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
