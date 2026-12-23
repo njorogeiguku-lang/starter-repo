@@ -583,6 +583,25 @@ const server = createServer(async (req, res) => {
     }
 
     const currentSession = AUTH_CONFIGURED ? await authenticated(req, res) : null;
+    // Store management: all writes are scoped by Supabase RLS to the signed-in workspace.
+    const publicStoreMatch = path.match(/^\/api\/public\/store\/([a-z0-9][a-z0-9-]{2,47})$/i);
+    if (req.method === 'GET' && publicStoreMatch) {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return json(res, 503, { error: 'Public storefronts are not configured.' });
+      if (!limited(publicStoreAttempts, req, 60, 60_000)) return json(res, 429, { error: 'Too many store requests. Try again shortly.' });
+      const slug = publicStoreMatch[1].toLowerCase();
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12_000);
+      try {
+        const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` };
+        const storeResponse = await fetch(`${SUPABASE_URL}/rest/v1/storefronts?select=id,workspace_id,slug,display_name,description,logo_url&slug=eq.${encodeURIComponent(slug)}&is_active=eq.true&limit=1`, { headers, signal: controller.signal });
+        const stores = await storeResponse.json().catch(() => []);
+        const store = storeResponse.ok && Array.isArray(stores) ? stores[0] : null;
+        if (!store) return json(res, 404, { error: 'This storefront is not available.' });
+        const productResponse = await fetch(`${SUPABASE_URL}/rest/v1/products?select=id,slug,name,description,image_urls,price_minor,currency,inventory_count&workspace_id=eq.${encodeURIComponent(store.workspace_id)}&is_published=eq.true&order=created_at.desc&limit=100`, { headers, signal: controller.signal });
+        const products = await productResponse.json().catch(() => []);
+        if (!productResponse.ok || !Array.isArray(products)) return json(res, 502, { error: 'Could not load this store’s products.' });
+        return json(res, 200, { storefront: store, products });
+      } finally { clearTimeout(timer); }
+    }
     if (AUTH_CONFIGURED && !currentSession) {
       if (req.method === 'GET' && ['/', '/index.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/login' }); return res.end(); }
       if (req.method === 'GET' && path.startsWith('/api/')) return json(res, 401, { error: 'Sign in to continue.' });
@@ -594,25 +613,6 @@ const server = createServer(async (req, res) => {
         if (req.method === 'GET' && ['/', '/index.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/billing' }); return res.end(); }
         if (path.startsWith('/api/')) return json(res, 402, { error: 'Start a trial or activate your subscription to continue.' });
       }
-    }
-    // Store management: all writes are scoped by Supabase RLS to the signed-in workspace.
-    const publicStoreMatch = path.match(/^\/api\/public\/store\/([a-z0-9][a-z0-9-]{2,47})$/i);
-    if (req.method === 'GET' && publicStoreMatch) {
-      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return json(res, 503, { error: 'Public storefronts are not configured.' });
-      if (!limited(publicStoreAttempts, req, 60, 60_000)) return json(res, 429, { error: 'Too many store requests. Try again shortly.' });
-      const slug = publicStoreMatch[1].toLowerCase();
-      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12_000);
-      try {
-        const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` };
-        const storeResponse = await fetch(`${SUPABASE_URL}/rest/v1/storefronts?select=id,slug,display_name,description,logo_url&slug=eq.${encodeURIComponent(slug)}&is_active=eq.true&limit=1`, { headers, signal: controller.signal });
-        const stores = await storeResponse.json().catch(() => []);
-        const store = storeResponse.ok && Array.isArray(stores) ? stores[0] : null;
-        if (!store) return json(res, 404, { error: 'This storefront is not available.' });
-        const productResponse = await fetch(`${SUPABASE_URL}/rest/v1/products?select=id,slug,name,description,image_urls,price_minor,currency,inventory_count&workspace_id=eq.${encodeURIComponent(store.id ? (await fetch(`${SUPABASE_URL}/rest/v1/storefronts?select=workspace_id&slug=eq.${encodeURIComponent(slug)}&limit=1`, { headers, signal: controller.signal })).json().then(rows => rows?.[0]?.workspace_id) : '')}&is_published=eq.true&order=created_at.desc&limit=100`, { headers, signal: controller.signal });
-        const products = await productResponse.json().catch(() => []);
-        if (!productResponse.ok || !Array.isArray(products)) return json(res, 502, { error: 'Could not load this store’s products.' });
-        return json(res, 200, { storefront: store, products });
-      } finally { clearTimeout(timer); }
     }
     if (path === '/api/storefront' && ['GET', 'PUT'].includes(req.method)) {
       const session = await authenticated(req, res);
