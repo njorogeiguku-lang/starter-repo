@@ -65,6 +65,14 @@ test('health endpoint reports safe local demo configuration', async () => {
   assert.equal(data.billingRequired, false);
 });
 
+test('health endpoint ignores client-supplied AI Gateway credentials', async () => {
+  const response = await fetch(`${baseUrl}/api/health`, { headers: { 'x-vercel-oidc-token': 'attacker-supplied-token' } });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.aiGateway.configured, false);
+  assert.equal(data.aiAvailable, false);
+});
+
 test('public entry opens the VEXUSN workspace without authentication', async () => {
   const response = await fetch(baseUrl);
   assert.equal(response.status, 200);
