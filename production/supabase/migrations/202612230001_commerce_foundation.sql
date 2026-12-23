@@ -86,7 +86,7 @@ create table if not exists public.store_order_items (
   quantity integer not null check (quantity between 1 and 100),
   line_total_minor bigint not null check (line_total_minor > 0),
   foreign key (workspace_id, order_id) references public.store_orders(workspace_id, id) on delete cascade,
-  foreign key (workspace_id, product_id) references public.products(workspace_id, id) on delete set null
+  foreign key (workspace_id, product_id) references public.products(workspace_id, id) on delete set null (product_id)
 );
 create index if not exists store_order_items_order_idx on public.store_order_items(order_id);
 
