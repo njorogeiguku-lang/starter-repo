@@ -10,3 +10,5 @@ export default async function vexusnHandler(req, res) {
   }
   return handleRequest(req, res);
 }
+
+export const config = { api: { bodyParser: false } };
