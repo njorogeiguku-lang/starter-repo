@@ -54,12 +54,14 @@ test('Pesapal payment migration is server-only, idempotent, and inventory-aware'
   const migration = await readFile('production/supabase/migrations/202612230004_pesapal_payments.sql', 'utf8');
   assert.match(migration, /create table if not exists public\.store_payment_attempts/);
   assert.match(migration, /create table if not exists public\.store_stock_reservations/);
+  assert.match(migration, /grant select, insert, update, delete on public\.store_stock_reservations to service_role/);
+  assert.match(migration, /status in \('active','committed','released','expired','reversed'\)/);
   assert.match(migration, /reserve_vexusn_store_order_stock/);
   assert.match(migration, /interval '20 minutes'/);
   assert.match(migration, /release_vexusn_expired_stock_reservations/);
   assert.match(migration, /alter table public\.store_payment_attempts enable row level security/);
   assert.match(migration, /revoke all on public\.store_payment_attempts from public, anon, authenticated/);
-  assert.match(migration, /grant all on public\.store_payment_attempts to service_role/);
+  assert.match(migration, /grant select, insert, update, delete on public\.store_payment_attempts to service_role/);
   assert.match(migration, /create or replace function public\.apply_vexusn_pesapal_status/);
   assert.match(migration, /p_status_code = 1/);
   assert.match(migration, /p_status_code = 3/);
