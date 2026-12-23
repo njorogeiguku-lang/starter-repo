@@ -19,7 +19,7 @@ const BILLING_PROVIDER = 'pesapal';
 const BILLING_CONFIGURED = false;
 const BILLING_REQUIRED = false;
 const API_KEY = process.env.OPENAI_API_KEY || '';
-const MODEL = process.env.OPENAI_MODEL || 'gpt-6.2-sol';
+const MODEL = process.env.OPENAI_MODEL || 'gpt-6.3-astra';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
@@ -223,7 +223,7 @@ function openAiFailure(status, payload, feature) {
     return Object.assign(new Error('AI usage is temporarily limited. Try again shortly.'), { status: 429 });
   }
   if (status === 400 && (code.includes('model_not_found') || code.includes('unsupported_model'))) {
-    return Object.assign(new Error('The configured AI model is unavailable to this API project. Set OPENAI_MODEL to a model enabled for the project, such as gpt-6.2-sol.'), { status: 503 });
+    return Object.assign(new Error('The configured AI model is unavailable to this API project. Set OPENAI_MODEL to a model enabled for the project, such as gpt-6.3-astra.'), { status: 503 });
   }
   if (status === 400) {
     return Object.assign(new Error('The AI provider rejected this request. Check the model and request configuration, then try again.'), { status: 502 });
