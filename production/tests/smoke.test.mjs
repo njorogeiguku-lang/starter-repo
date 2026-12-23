@@ -65,13 +65,20 @@ test('health endpoint reports safe local demo configuration', async () => {
   assert.equal(data.billingRequired, false);
 });
 
-test('sign-in and sign-up routes both serve the authentication page', async () => {
-  for (const route of ['/login', '/signup']) {
-    const response = await fetch(`${baseUrl}${route}`);
-    assert.equal(response.status, 200, `${route} should load`);
-    assert.match(response.headers.get('content-type') || '', /text\/html/);
-    const html = await response.text();
-    assert.match(html, /auth-form/);
+test('public entry opens the VEXUSN workspace without authentication', async () => {
+  const response = await fetch(baseUrl);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') || '', /text\/html/);
+  const html = await response.text();
+  assert.match(html, /What are we building today/);
+  assert.match(html, /AI Project Builder/);
+});
+
+test('legacy sign-in and sign-up URLs redirect to the public workspace', async () => {
+  for (const route of ['/login', '/login.html', '/signup']) {
+    const response = await fetch(`${baseUrl}${route}`, { redirect: 'manual' });
+    assert.equal(response.status, 302, `${route} should redirect`);
+    assert.equal(response.headers.get('location'), '/');
   }
 });
 
@@ -88,6 +95,7 @@ test('unauthenticated local session endpoint returns a non-error response', asyn
   const data = await response.json();
   assert.equal(data.authRequired, false);
   assert.equal(data.authenticated, false);
+  assert.equal(data.mode, 'public-demo');
 });
 
 test('AI endpoint fails closed when no server API key is configured', async () => {
