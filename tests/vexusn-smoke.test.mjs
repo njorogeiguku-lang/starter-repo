@@ -94,3 +94,14 @@ test('malformed JSON is rejected cleanly', async () => {
   });
   assert.equal(response.status, 400);
 });
+
+test('Pesapal checkout and IPN endpoints remain disabled without sandbox configuration', async () => {
+  const pay = await fetch(`${baseUrl}/api/public/store/pay`, {
+    method: 'POST',
+    headers: { Origin: baseUrl, 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(pay.status, 503);
+  const ipn = await fetch(`${baseUrl}/api/public/store/pesapal/ipn?OrderTrackingId=bad&OrderMerchantReference=bad&OrderNotificationType=IPNCHANGE`);
+  assert.equal(ipn.status, 503);
+});
