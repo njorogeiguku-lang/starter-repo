@@ -76,5 +76,5 @@ test('Pesapal checkout and notification routes verify provider status before ord
   assert.match(server, /verified\.merchantReference !== attempt\.merchant_reference/);
   assert.match(server, /PESAPAL_ENV === 'sandbox'/);
   assert.match(storefront, /paymentEnabled\?['\"]\/api\/public\/store\/pay['\"]:/);
-  assert.match(storefront, /cybqa\.pesapal\.com\/pesapaliframe/);
+  assert.ok(storefront.includes('cybqa\\.pesapal\\.com\\/pesapaliframe'));
 });
