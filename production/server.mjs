@@ -449,7 +449,7 @@ async function verifyPesapalNotice(trackingId, merchantReference = '') {
   if (!attempt) throw Object.assign(new Error('Payment attempt not found.'), { status: 404 });
   if (attempt.tracking_id && attempt.tracking_id !== trackingId) throw Object.assign(new Error('Payment tracking ID mismatch.'), { status: 400 });
   const verified = await getPesapalClient().getTransactionStatus(trackingId);
-  if (verified.trackingId !== trackingId || verified.merchantReference !== attempt.merchant_reference) {
+  if (verified.trackingId !== trackingId || (verified.merchantReference && verified.merchantReference !== attempt.merchant_reference)) {
     throw Object.assign(new Error('Pesapal transaction does not match the order.'), { status: 409 });
   }
   const applied = await supabaseAdminRest('rpc/apply_vexusn_pesapal_status', {
@@ -458,8 +458,8 @@ async function verifyPesapalNotice(trackingId, merchantReference = '') {
       p_tracking_id: trackingId,
       p_merchant_reference: attempt.merchant_reference,
       p_status_code: verified.statusCode,
-      p_amount: verified.amount,
-      p_currency: verified.currency,
+      p_amount: verified.statusCode === 0 && verified.amount === null ? Number(attempt.expected_amount_minor) / 100 : verified.amount,
+      p_currency: verified.currency || attempt.currency,
       p_confirmation_code: verified.confirmationCode,
       p_payment_method: verified.paymentMethod
     }
@@ -688,6 +688,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'GET' && path === '/api/public/store/pesapal/return') {
       if (!PESAPAL_CONFIGURED || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Pesapal sandbox return verification is not configured.' });
+      if (!limited(pesapalNoticeAttempts, req, 90, 60_000)) return json(res, 429, { error: 'Too many payment return checks.' });
       const trackingId = url.searchParams.get('OrderTrackingId') || '';
       const merchantReference = url.searchParams.get('OrderMerchantReference') || '';
       try {
