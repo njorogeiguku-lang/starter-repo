@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/handler?__vexusn_path=/$1"
+    }
+  ],
+  "functions": {
+    "api/handler.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "{index.html,app.js,styles.css,login.html,login.css,login.js,billing.html,billing.js,billing.css}"
+    }
+  }
+}
