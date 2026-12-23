@@ -1,6 +1,5 @@
 const form=document.getElementById('auth-form');
 const message=document.getElementById('auth-message');
-const workspaceField=document.getElementById('workspace-field');
 const passwordField=document.getElementById('password-field');
 const passwordInput=document.getElementById('password');
 const submitButton=document.getElementById('submit-auth');
@@ -14,13 +13,11 @@ function setMessage(text,error=false){message.textContent=text;message.classList
 function setMode(next){
   mode=next;
   const signup=mode==='register', recovery=mode==='recover', reset=mode==='reset';
-  document.getElementById('auth-heading').textContent=signup?'Create your workspace':recovery?'Reset your password':reset?'Choose a new password':'Welcome back.';
+  document.getElementById('auth-heading').textContent=signup?'Create your account':recovery?'Reset your password':reset?'Choose a new password':'Welcome back.';
   document.getElementById('auth-intro').textContent=signup?'Set up your private workspace and bring your work together.':recovery?'We’ll email you a secure password reset link.':reset?'Choose a new password to secure your account.':'Sign in to pick up where your ideas left off.';
-  workspaceField.hidden=!signup;
   document.getElementById('email-field').hidden=reset;
   passwordField.hidden=recovery;
   document.getElementById('email').required=!reset;
-  document.getElementById('workspace-name').required=signup;
   passwordInput.required=!recovery;
   passwordInput.autocomplete=reset||signup?'new-password':'current-password';
   passwordInput.placeholder=reset||signup?'At least 12 characters':'Enter your password';
