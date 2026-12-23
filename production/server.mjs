@@ -1070,7 +1070,6 @@ const server = createServer(async (req, res) => {
         }
         return json(res, 200, { orders: orderRows.map(order => ({ ...order, items: itemsByOrder.get(order.id) || [] })) });
       }
-      if (!SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Secure order creation is not configured yet.' });
       const body = await readJson(req);
       const buyerLabel = typeof body.buyerLabel === 'string' ? body.buyerLabel.trim() : '';
       const buyerContact = typeof body.buyerContact === 'string' ? body.buyerContact.trim() : '';
@@ -1081,7 +1080,7 @@ const server = createServer(async (req, res) => {
         seen.add(item.productId); items.push({ product_id: item.productId, quantity: item.quantity });
       }
       try {
-        const created = await supabaseAdminRest('rpc/create_vexusn_store_order', { method: 'POST', body: { p_workspace_id: workspaceId, p_items: items, p_buyer_label: buyerLabel, p_buyer_contact: buyerContact } });
+        const created = await supabaseRest('rpc/create_vexusn_store_order', session, { method: 'POST', body: { p_workspace_id: workspaceId, p_items: items, p_buyer_label: buyerLabel, p_buyer_contact: buyerContact } });
         if (!created.ok || !created.data?.id) {
           console.warn('Store order creation rejected', created.status);
           return json(res, created.status === 400 ? 400 : 502, { error: 'Could not create the order. Check product availability and try again.' });
