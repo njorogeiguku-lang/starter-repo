@@ -178,3 +178,23 @@ test('parallel invalid payment inputs are rejected without outbound calls', asyn
   assert.ok(outcomes.every(item => item.status === 'rejected'));
   assert.equal(calls, 0);
 });
+
+test('pending Pesapal status is represented as unpaid even when amount fields are absent', async () => {
+  const client = clientFor([
+    { match: '/RequestToken', data: { status: '200', token: 'token', expiryDate: new Date(Date.now()+240_000).toISOString() } },
+    { match: '/GetTransactionStatus', data: { status: '200', order_tracking_id: trackingId, status_code: 0, error: { message: 'Pending Payment' } } }
+  ]);
+  const result = await client.getTransactionStatus(trackingId);
+  assert.equal(result.statusCode, 0);
+  assert.equal(result.amount, null);
+  assert.equal(result.currency, null);
+  assert.equal(result.merchantReference, null);
+});
+
+test('unknown Pesapal tracking IDs are not misclassified as pending payments', async () => {
+  const client = clientFor([
+    { match: '/RequestToken', data: { status: '200', token: 'token', expiryDate: new Date(Date.now()+240_000).toISOString() } },
+    { match: '/GetTransactionStatus', data: { status: '500', order_tracking_id: trackingId, status_code: 0, error: { message: 'Invalid order id provided' } } }
+  ]);
+  await assert.rejects(client.getTransactionStatus(trackingId), /sandbox request failed/);
+});
