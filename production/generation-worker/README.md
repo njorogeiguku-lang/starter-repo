@@ -1,6 +1,6 @@
 # VEXUSN Media Engine
 
-This directory documents the private inference service used by VEXUSN. It is deliberately separate from the Vercel/Node application: serverless web functions should authenticate users, create jobs, and poll results, while a GPU worker loads and runs diffusion checkpoints.
+This directory contains the private inference service used by VEXUSN. It is deliberately separate from the Vercel/Node application: serverless web functions should authenticate users, create jobs, and poll results, while a GPU worker loads and runs diffusion checkpoints.
 
 ## Initial model pair
 
@@ -34,4 +34,17 @@ The VEXUSN app server calls the worker server-to-server. Browser clients never r
 6. Persist job metadata and outputs in a private bucket; do not rely on in-memory job state for production.
 7. Test image and video generation on the actual GPU host, including OOM, timeout, retry, and cleanup behavior.
 
-The VEXUSN app adapter is in `../ai-providers.mjs`. Until a worker implementing this contract is deployed and verified, the app must report media generation as unavailable.
+## Run the private worker
+
+The implementation is in `app.py`. Use a GPU host with CUDA, persistent disk mounted at `/data`, and an HTTPS reverse proxy. Install dependencies with `pip install -r requirements.txt`, then start it with `uvicorn app:app --host 0.0.0.0 --port 8000`.
+
+Set these values in the worker host's secret/environment settings:
+- `WORKER_BEARER_TOKEN`: high-entropy private token shared with Vercel's `VEXUSN_GENERATION_API_TOKEN`.
+- `ASSET_SIGNING_SECRET`: independent high-entropy signing secret.
+- `PUBLIC_BASE_URL`: the worker's public HTTPS origin, matching Vercel's `VEXUSN_GENERATION_API_URL`.
+- `MEDIA_ROOT`: persistent output directory, default `/data/vexusn-media`.
+- Optional `VEXUSN_IMAGE_MODEL`, `VEXUSN_VIDEO_MODEL`, and `MAX_QUEUE`.
+
+The first implementation deliberately runs one GPU job at a time and caches only the most recently used pipeline. It uses an in-memory job registry: queued jobs and idempotency records are lost if the worker restarts. It does not yet implement prompt/output moderation, persistent job metadata, automatic output expiry, or cancellation. **Do not expose it to public users or configure the Vercel app to use it until those production safeguards are implemented and the actual GPU lifecycle has been tested.**
+
+The VEXUSN app adapter is in `../ai-providers.mjs`. Until a private worker is deployed, configured, and verified with real image and video outputs, the app must report media generation as unavailable.
