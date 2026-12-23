@@ -23,7 +23,10 @@ const PESAPAL_CONSUMER_SECRET = process.env.PESAPAL_CONSUMER_SECRET || '';
 const PESAPAL_IPN_ID = process.env.PESAPAL_IPN_ID || '';
 const PESAPAL_SITE_URL = (process.env.VEXUSN_SITE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
 const PESAPAL_CONFIGURED = PESAPAL_ENV === 'sandbox' && Boolean(PESAPAL_CONSUMER_KEY && PESAPAL_CONSUMER_SECRET && PESAPAL_IPN_ID && /^https:\/\//i.test(PESAPAL_SITE_URL));
-const API_KEY = process.env.OPENAI_API_KEY || '';
+export function isAiProviderEnabled(enabled = process.env.VEXUSN_AI_ENABLED, apiKey = process.env.OPENAI_API_KEY) {
+  return enabled === 'true' && typeof apiKey === 'string' && apiKey.length > 0;
+}
+const API_KEY = isAiProviderEnabled() ? process.env.OPENAI_API_KEY : '';
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
@@ -880,7 +883,7 @@ export async function handleRequest(req, res) {
       } catch (error) { console.warn('Workspace data save failed', error.name || 'Error'); return json(res, error.status || 502, { error: error.status ? error.message : 'Could not save your cloud workspace. Please retry.' }); }
     }
     if (req.method === 'POST' && path === '/api/chat') {
-      if (!API_KEY) return json(res, 503, { error: 'The VEXUSN assistant is not configured yet. Add OPENAI_API_KEY to the server environment.' });
+      if (!API_KEY) return json(res, 503, { error: 'The VEXUSN assistant is disabled until AI usage is approved. Enable VEXUSN_AI_ENABLED and configure OPENAI_API_KEY only when usage costs are approved.' });
       if (AUTH_CONFIGURED && !currentSession) return json(res, 401, { error: 'Sign in to use the assistant.' });
       if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
       try {
