@@ -8,7 +8,7 @@ const GATEWAY_MODELS = {
 };
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || "";
-const VEXUSN_IMAGE_MODEL = process.env.VEXUSN_IMAGE_MODEL || "Qwen/Qwen-Image";
+const VEXUSN_IMAGE_MODEL = process.env.VEXUSN_IMAGE_MODEL || "stabilityai/stable-diffusion-xl-base-1.0";
 const VEXUSN_VIDEO_MODEL = process.env.VEXUSN_VIDEO_MODEL || "Wan-AI/Wan2.2-TI2V-5B-Diffusers";
 
 function mediaServiceConfig() {
