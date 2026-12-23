@@ -81,3 +81,6 @@
 .stock-editor input:focus-visible{outline:2px solid #8a78ed;outline-offset:2px}
 .stock-editor .secondary-button{font-size:9px;padding:7px 9px;white-space:nowrap}
 @media(max-width:760px){.stock-editor{width:100%;flex-wrap:wrap}.stock-editor input{flex:1;width:70px}.stock-editor .secondary-button{flex:0 0 auto}}
+
+.store-order-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.store-order-actions .secondary-button{font-size:10px;padding:8px 11px}
