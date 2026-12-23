@@ -240,7 +240,7 @@ async function sendFile(res, file) {
   responseHeaders(res, type); res.writeHead(200); res.end(content);
 }
 
-const server = createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   try {
     const url = new URL(req.url || '/', 'http://localhost'), path = url.pathname;
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
@@ -402,9 +402,16 @@ const server = createServer(async (req, res) => {
     if (!res.headersSent) return json(res, error.status || 500, { error: error.status ? error.message : 'The request could not be completed.' });
     res.destroy();
   }
-});
+};
 
-server.requestTimeout = 30_000;
-server.headersTimeout = 35_000;
-server.keepAliveTimeout = 5_000;
-server.listen(PORT, HOST, () => console.log(`VEXUSN AI production app listening on ${HOST}:${PORT}${AUTH_CONFIGURED ? ' with managed authentication configured' : ' in local demo mode'}`));
+
+export { handleRequest };
+
+// Vercel invokes this handler as a serverless function. Keep the HTTP listener for Render/local hosting.
+if (process.env.VERCEL !== '1') {
+  const server = createServer(handleRequest);
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 35_000;
+  server.keepAliveTimeout = 5_000;
+  server.listen(PORT, HOST, () => console.log(`VEXUSN AI production app listening on ${HOST}:${PORT}${AUTH_CONFIGURED ? ' with managed authentication configured' : ' in local demo mode'}`));
+}
