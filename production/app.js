@@ -202,7 +202,7 @@ async function runStudioPrompt(value){
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(result.error||'VEXUSN could not create that draft. Try again.');
     studioLastOutput=result.reply||'No output was returned.';
-    output.textContent=studioLastOutput;copy.disabled=false;note.textContent='Draft generated. Review the details before using them.';
+    output.textContent=studioLastOutput;copy.disabled=false;document.getElementById('studio-save').disabled=false;note.textContent='Draft generated. Review the details before using them.';
     try{localStorage.setItem('vexusn-studio-last-'+(signedInUser?.id||'local'),JSON.stringify({mode:studioMode,prompt,output:studioLastOutput,updatedAt:Date.now()}));}catch{}
   }catch(error){output.textContent='';note.textContent=error.message||'The AI workspace is temporarily unavailable.';}
   finally{studioBusy=false;button.disabled=false;button.textContent='Build with AI →';}
@@ -211,6 +211,15 @@ document.getElementById('studio-form').addEventListener('submit',event=>{event.p
 document.querySelectorAll('.studio-mode').forEach(button=>button.addEventListener('click',()=>setStudioMode(button.dataset.mode)));
 document.querySelectorAll('.prompt-starter').forEach(button=>button.addEventListener('click',()=>{document.getElementById('studio-prompt').value=button.dataset.prompt;document.getElementById('studio-prompt').focus();}));
 document.getElementById('studio-copy').onclick=async()=>{if(!studioLastOutput)return;try{await navigator.clipboard.writeText(studioLastOutput);notify('AI output copied.');}catch{notify('Copy is unavailable in this browser.');}};
+document.getElementById('studio-save').onclick=async()=>{
+  if(!studioLastOutput)return;
+  const now=Date.now(), titleMap={builder:'AI project plan',campaign:'AI campaign plan',affiliate:'Affiliate programme plan',agents:'AI agent blueprint'};
+  const doc={id:crypto.randomUUID(),template:'brief',title:`${titleMap[studioMode]} · ${new Date(now).toLocaleDateString()}`,client:'My workspace',project:(document.getElementById('studio-prompt').value.trim()||'AI workspace draft').slice(0,200),service:`VEXUSN ${studioMode} studio`,content:`<h1>${escapeHtml(titleMap[studioMode])}</h1><p><b>Prompt:</b> ${escapeHtml(document.getElementById('studio-prompt').value.trim())}</p><p>${escapeHtml(studioLastOutput).replace(/\n/g,'<br>')}</p>`,created:now,updated:now,generatedBy:'openai'};
+  state.docs.unshift(doc);
+  const saved=await saveState();
+  if(!saved){state.docs=state.docs.filter(item=>item.id!==doc.id);notify('Could not save this project. Please retry.');return;}
+  renderDocuments();notify(cloudEnabled?'Saved to your private projects.':'Saved to this device’s projects.');
+};
 
 document.getElementById('assistant-form').addEventListener('submit',event=>{event.preventDefault();const input=document.getElementById('assistant-input');sendAssistantMessage(input.value);});
 document.getElementById('assistant-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('assistant-form').requestSubmit();}});
