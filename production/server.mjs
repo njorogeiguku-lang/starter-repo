@@ -906,10 +906,10 @@ const server = createServer(async (req, res) => {
       const session = await authenticated(req, res);
       if (!session) return json(res, 401, { error: 'Sign in to manage store orders.' });
       const workspaceId = await workspaceFor(session), body = await readJson(req);
-      if (body.status !== 'cancelled') return json(res, 400, { error: 'Only pending orders can be cancelled in this preview.' });
-      const updated = await supabaseRest(`store_orders?id=eq.${encodeURIComponent(storeOrderRoute[1])}&workspace_id=eq.${encodeURIComponent(workspaceId)}&status=eq.pending`, session, { method: 'PATCH', body: { status: 'cancelled', updated_at: new Date().toISOString() }, prefer: 'return=representation' });
-      if (!updated.ok) return json(res, 400, { error: 'Could not cancel this order.' });
-      if (!updated.data?.length) return json(res, 404, { error: 'Pending order not found in this workspace.' });
+      if (!['accepted','cancelled'].includes(body.status)) return json(res, 400, { error: 'Choose accept or cancel for this order request.' });
+      const updated = await supabaseRest(`store_orders?id=eq.${encodeURIComponent(storeOrderRoute[1])}&workspace_id=eq.${encodeURIComponent(workspaceId)}&status=in.(pending,accepted)`, session, { method: 'PATCH', body: { status: body.status, updated_at: new Date().toISOString() }, prefer: 'return=representation' });
+      if (!updated.ok) return json(res, 400, { error: 'Could not update this order request.' });
+      if (!updated.data?.length) return json(res, 404, { error: 'Order request not found or no longer changeable in this workspace.' });
       return json(res, 200, { order: updated.data[0] });
     }
 
