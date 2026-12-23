@@ -7,7 +7,7 @@ const key = 'flowforge-ai-state-v1', cloudUiKey = 'flowforge-ai-cloud-ui-v1';
 let studioMode = 'builder', studioBusy = false, studioLastOutput = '';
 const steps = ['Intake captured', 'Proposal reviewed', 'Project brief shared', 'Kickoff ready'];
 let legacyState = loadState(), state = { ...legacyState, docs: [], workflows: [] }, editingId = null, toastTimer;
-let aiAvailable = false, cloudEnabled = false, saveQueue = Promise.resolve(true), signedInUser = null;
+let aiAvailable = false, cloudEnabled = false, saveQueue = Promise.resolve(true), signedInUser = null, mediaBusy = false;
 let assistantHistoryKey = 'vexusn-assistant-history-local';
 let assistantMessages = [];
 function loadAssistantHistory(key) { try { const items = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(items) ? items.filter(item => ['user', 'assistant'].includes(item.role) && typeof item.content === 'string').slice(-80) : []; } catch { return []; } }
@@ -55,8 +55,9 @@ function dateLabel(value) { return new Date(value).toLocaleDateString(undefined,
 function notify(message) { const el = document.getElementById('toast'); el.textContent = message; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400); }
 async function refreshAiStatus() {
   const label=document.getElementById('ai-label'), dot=document.getElementById('ai-status');
-  try { const response=await fetch('/api/health'), health=await response.json(); aiAvailable=Boolean(response.ok&&health.aiAvailable); label.textContent=aiAvailable?'AI DRAFTING CONFIGURED':'TEMPLATE DEMO · AI NOT CONFIGURED'; dot.style.background=aiAvailable?'#6bc39d':'#d8aa70'; }
-  catch { aiAvailable=false; label.textContent='TEMPLATE DEMO · START SERVER FOR AI'; dot.style.background='#d8aa70'; }
+  try { const response=await fetch('/api/health'), health=await response.json(); aiAvailable=Boolean(response.ok&&health.aiAvailable); label.textContent=aiAvailable?'MULTI-MODEL AI READY':'AI PROVIDERS NOT CONNECTED'; dot.style.background=aiAvailable?'#168cff':'#d8aa70';
+    const providers=health.providers||{}; for(const select of [document.getElementById('studio-provider'),document.getElementById('assistant-provider')]) if(select){ for(const option of select.options){ if(option.value==='auto') continue; const status=providers[option.value]; option.textContent=(option.value==='openai'?'ChatGPT':option.value==='claude'?'Claude':'Gemini')+(status?.configured?' · connected':status?.needsModel?' · model needed':' · connect key'); } }
+  } catch { aiAvailable=false; label.textContent='AI PROVIDERS UNAVAILABLE'; dot.style.background='#d8aa70'; }
 }
 function showModal(content) { document.getElementById('modal-content').innerHTML = content; document.getElementById('modal').classList.remove('hidden'); }
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
@@ -165,7 +166,7 @@ async function sendAssistantMessage(value) {
   const note = document.getElementById('assistant-config-note'); note.textContent = 'VEXUSN is thinking…';
   try {
     const history = assistantMessages.slice(-40);
-    const response = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) });
+    const response = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history, provider: document.getElementById('assistant-provider')?.value || 'auto' }) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || 'The assistant could not respond. Try again.');
     assistantMessages.push({ role: 'assistant', content: result.reply }); assistantMessages = assistantMessages.slice(-80); saveAssistantHistory(); renderAssistant();
@@ -203,7 +204,7 @@ async function runStudioPrompt(value){
     agents:'Act as VEXUSN internal AI execution agent. Complete as much of the requested task as possible now and return the actual deliverable, not just a description of agents. Break multi-step work into steps, complete the steps possible within this response, and prepare drafts or checklists for the rest. If an action requires an external account, connected integration, or human approval, mark it as pending and explain what is needed. Never claim to have published, contacted, paid, or changed an external account.'
   }[studioMode];
   try{
-    const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:instruction+' '+prompt}]})});
+    const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:document.getElementById('studio-provider')?.value||'auto',messages:[{role:'user',content:instruction+' '+prompt}]})});
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(result.error||'VEXUSN could not create that draft. Try again.');
     studioLastOutput=result.reply||'No output was returned.';
@@ -212,6 +213,34 @@ async function runStudioPrompt(value){
   }catch(error){output.textContent='';note.textContent=error.message||'The AI workspace is temporarily unavailable.';}
   finally{studioBusy=false;button.disabled=false;button.textContent='Build with AI →';}
 }
+async function startMediaGeneration(kind){
+  const prompt=document.getElementById('studio-prompt').value.trim(), note=document.getElementById('media-note'), host=document.getElementById('media-output');
+  if(!prompt){note.textContent='Write a project prompt first.';document.getElementById('studio-prompt').focus();return;}
+  if(mediaBusy)return;
+  mediaBusy=true;const buttons=[document.getElementById('generate-image'),document.getElementById('generate-video')];buttons.forEach(button=>button.disabled=true);note.textContent='Submitting your '+kind+' generation…';host.replaceChildren();
+  try{
+    const started=await fetch('/api/media/start',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,prompt})});
+    const job=await started.json().catch(()=>({}));if(!started.ok)throw new Error(job.error||'Media generation could not start.');
+    note.textContent='Generation queued. Preparing your '+kind+'…';
+    let result=null;
+    for(let attempt=0;attempt<80;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,3000));
+      const response=await fetch('/api/media/status?job='+encodeURIComponent(job.job),{credentials:'same-origin'});
+      result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not check generation status.');
+      if(result.status==='completed')break;
+      if(['failed','nsfw','canceled'].includes(result.status))throw new Error(result.error||'Generation did not complete.');
+      note.textContent='Generating '+kind+' · '+result.status+'…';
+    }
+    if(!result||result.status!=='completed')throw new Error('This generation is taking longer than expected. Check again later.');
+    if(result.video){const video=document.createElement('video');video.controls=true;video.playsInline=true;video.src=result.video;video.className='generated-video';host.append(video);}
+    for(const src of result.images||[]){const image=document.createElement('img');image.src=src;image.alt='AI-generated project image';image.loading='lazy';image.className='generated-image';host.append(image);}
+    if(!host.childElementCount)throw new Error('The provider completed but returned no displayable media URL.');
+    note.textContent='Your '+kind+' is ready. Save a copy while the provider link is available.';
+  }catch(error){note.textContent=error.message||'Media generation failed.';}
+  finally{mediaBusy=false;buttons.forEach(button=>button.disabled=false);}
+}
+document.getElementById('generate-image').onclick=()=>startMediaGeneration('image');
+document.getElementById('generate-video').onclick=()=>startMediaGeneration('video');
 document.getElementById('studio-form').addEventListener('submit',event=>{event.preventDefault();runStudioPrompt(document.getElementById('studio-prompt').value);});
 document.querySelectorAll('.studio-mode').forEach(button=>button.addEventListener('click',()=>setStudioMode(button.dataset.mode)));
 document.querySelectorAll('.prompt-starter').forEach(button=>button.addEventListener('click',()=>{document.getElementById('studio-prompt').value=button.dataset.prompt;document.getElementById('studio-prompt').focus();}));
