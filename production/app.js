@@ -54,10 +54,29 @@ function cleanDocument(html = '') {
 function dateLabel(value) { return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
 function notify(message) { const el = document.getElementById('toast'); el.textContent = message; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400); }
 async function refreshAiStatus() {
-  const label=document.getElementById('ai-label'), dot=document.getElementById('ai-status');
-  try { const response=await fetch('/api/health'), health=await response.json(); aiAvailable=Boolean(response.ok&&health.aiAvailable); label.textContent=aiAvailable?'MULTI-MODEL AI READY':'AI PROVIDERS NOT CONNECTED'; dot.style.background=aiAvailable?'#168cff':'#d8aa70';
-    const providers=health.providers||{}; for(const select of [document.getElementById('studio-provider'),document.getElementById('assistant-provider')]) if(select){ for(const option of select.options){ if(option.value==='auto') continue; const status=providers[option.value]; option.textContent=(option.value==='openai'?'ChatGPT':option.value==='claude'?'Claude':'Gemini')+(status?.configured?' · connected':status?.needsModel?' · model needed':' · connect key'); } }
-  } catch { aiAvailable=false; label.textContent='AI PROVIDERS UNAVAILABLE'; dot.style.background='#d8aa70'; }
+  const label=document.getElementById('ai-label'), dot=document.getElementById('ai-status'), mediaNote=document.getElementById('media-note');
+  try {
+    const response=await fetch('/api/health'), health=await response.json();
+    aiAvailable=Boolean(response.ok&&health.aiAvailable);
+    label.textContent=aiAvailable?'MULTI-MODEL AI READY':'AI PROVIDERS NOT CONNECTED';
+    dot.style.background=aiAvailable?'#168cff':'#d8aa70';
+    if(mediaNote) mediaNote.textContent=health.mediaAvailable
+      ? 'VEXUSN Media Engine is connected. Generation requests use our configured open-source model worker.'
+      : 'VEXUSN Media Engine is not connected yet. Its private GPU worker must be deployed and configured before image or video generation can run.';
+    const providers=health.providers||{};
+    for(const select of [document.getElementById('studio-provider'),document.getElementById('assistant-provider')]) if(select){
+      for(const option of select.options){
+        if(option.value==='auto') continue;
+        const status=providers[option.value];
+        option.textContent=(option.value==='openai'?'ChatGPT':option.value==='claude'?'Claude':'Gemini')+(status?.configured?' · connected':status?.needsModel?' · model needed':' · connect key');
+      }
+    }
+  } catch {
+    aiAvailable=false;
+    label.textContent='AI PROVIDERS UNAVAILABLE';
+    dot.style.background='#d8aa70';
+    if(mediaNote) mediaNote.textContent='Could not check VEXUSN Media Engine status. Try refreshing the workspace.';
+  }
 }
 function showModal(content) { document.getElementById('modal-content').innerHTML = content; document.getElementById('modal').classList.remove('hidden'); }
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
