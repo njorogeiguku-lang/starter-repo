@@ -114,3 +114,34 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .assistant-provider-label{font-size:10px;color:var(--muted)}
 .assistant-compose-foot{flex-wrap:wrap}
 @media(max-width:520px){.media-studio{padding:14px}.media-actions button{flex:1}.provider-row{align-items:flex-start;flex-direction:column}}
+
+
+/* Mobile navigation and account controls: keep the full workspace usable on narrow screens. */
+@media(max-width:760px){
+  .sidebar{width:64px;min-width:64px;padding:16px 7px 12px}
+  .brand{margin:0 auto 22px}
+  .workspace{justify-content:center;margin:0 0 18px;padding:7px 0;border:0;background:transparent}
+  .workspace>div:not(.workspace-avatar),.workspace .chevron,.nav-label,.quick-list,.upgrade-card,.profile>span:not(.profile-avatar){display:none!important}
+  .main-nav{gap:8px}
+  .nav-item{justify-content:center;min-height:42px;padding:10px 0;font-size:0}
+  .nav-item>span:first-child{font-size:18px}
+  .nav-count{display:none}
+  .sidebar-bottom{margin-top:auto}
+  .profile{justify-content:center;padding:8px 0}
+  .profile-avatar{width:34px;height:34px}
+  .topbar{padding:0 12px;gap:8px;min-width:0}
+  .breadcrumb{flex:0 0 auto;white-space:nowrap;font-size:11px}
+  .top-actions{flex:1;min-width:0;max-width:calc(100vw - 165px);overflow-x:auto;white-space:nowrap;scrollbar-width:none;gap:8px;justify-content:flex-end}
+  .top-actions::-webkit-scrollbar{display:none}
+  .top-actions .invite-button{flex:0 0 auto;padding:6px 8px}
+  .top-actions #share-app span{display:none}
+  .top-avatar{flex:0 0 29px}
+}
+@media(max-width:420px){
+  .sidebar{width:56px;min-width:56px;padding-left:5px;padding-right:5px}
+  .topbar{padding-left:8px;padding-right:8px}
+  .top-actions{max-width:calc(100vw - 145px);gap:6px}
+  .breadcrumb{font-size:10px}
+  .breadcrumb span{margin:0 4px}
+  .demo-note{padding:12px}
+}
