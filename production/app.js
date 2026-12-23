@@ -51,19 +51,40 @@ function cleanDocument(html = '') {
   });
   walk(source.content); return source.innerHTML;
 }
+function accountDisplayName(email='') {
+  const local=String(email).split('@')[0].replace(/[._-]+/g,' ').trim();
+  return local ? local.split(/\s+/).filter(Boolean).map(part=>part.charAt(0).toUpperCase()+part.slice(1).toLowerCase()).join(' ') : 'Your account';
+}
+function accountInitials(value='') {
+  const parts=String(value).trim().split(/\s+/).filter(Boolean);
+  if(parts.length>1) return parts.slice(0,2).map(part=>part.charAt(0)).join('').toUpperCase();
+  return (parts[0]||'VX').slice(0,2).toUpperCase();
+}
 function dateLabel(value) { return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
 function notify(message) { const el = document.getElementById('toast'); el.textContent = message; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400); }
 async function refreshAiStatus() {
   const label=document.getElementById('ai-label'), dot=document.getElementById('ai-status'), mediaNote=document.getElementById('media-note');
   try {
-    const response=await fetch('/api/health'), health=await response.json();
-    aiAvailable=Boolean(response.ok&&health.aiAvailable);
-    label.textContent=aiAvailable?'MULTI-MODEL AI CONFIGURED':'AI PROVIDERS NOT CONNECTED';
-    dot.style.background=aiAvailable?'#168cff':'#d8aa70';
-    if(mediaNote) mediaNote.textContent=health.mediaAvailable
-      ? 'VEXUSN Media Engine is configured. The private worker must still pass a live generation test.'
-      : 'VEXUSN Media Engine is not connected yet. Its private GPU worker must be deployed and configured before image or video generation can run.';
+    const response=await fetch('/api/health',{cache:'no-store'}), health=await response.json();
     const providers=health.providers||{};
+    const providerConfigured=['openai','claude','gemini'].some(name=>Boolean(providers[name]?.configured));
+    const paidEnabled=Boolean(health.paidServicesEnabled);
+    aiAvailable=Boolean(response.ok&&paidEnabled&&providerConfigured&&health.aiAvailable);
+    if(!paidEnabled){
+      label.textContent='AI PAUSED · ZERO-COST MODE';
+      dot.style.background='#d8aa70';
+    }else if(aiAvailable){
+      label.textContent='MULTI-MODEL AI READY';
+      dot.style.background='#168cff';
+    }else{
+      label.textContent='AI PROVIDER SETUP NEEDED';
+      dot.style.background='#d8aa70';
+    }
+    if(mediaNote) mediaNote.textContent=!paidEnabled
+      ? 'Image and video generation are paused under VEXUSN’s zero-owner-cost launch policy. No paid generation or GPU worker is running.'
+      : health.mediaAvailable
+        ? 'VEXUSN Media Engine is configured. A live image and video generation test is still required.'
+        : 'VEXUSN Media Engine is not connected. Its private GPU worker must be configured before image or video generation can run.';
     for(const select of [document.getElementById('studio-provider'),document.getElementById('assistant-provider')]) if(select){
       for(const option of select.options){
         if(option.value==='auto') continue;
@@ -71,11 +92,13 @@ async function refreshAiStatus() {
         option.textContent=(option.value==='openai'?'ChatGPT':option.value==='claude'?'Claude':'Gemini')+(status?.configured?' · configured':status?.needsModel?' · model needed':' · connect key');
       }
     }
+    return health;
   } catch {
     aiAvailable=false;
-    label.textContent='AI PROVIDERS UNAVAILABLE';
+    label.textContent='AI STATUS UNAVAILABLE';
     dot.style.background='#d8aa70';
-    if(mediaNote) mediaNote.textContent='Could not check VEXUSN Media Engine status. Try refreshing the workspace.';
+    if(mediaNote) mediaNote.textContent='Could not check VEXUSN Media Engine status. Refresh the workspace and try again.';
+    return null;
   }
 }
 function showModal(content) { document.getElementById('modal-content').innerHTML = content; document.getElementById('modal').classList.remove('hidden'); }
@@ -314,11 +337,15 @@ async function initializeApp(){
     const billing=await billingResponse.json().catch(()=>({}));
     if(billing.required&&!billing.entitled){location.replace('/billing');return;}
     signedInUser=session.user;assistantHistoryKey=`vexusn-assistant-history-${session.user.id}`;assistantMessages=loadAssistantHistory(assistantHistoryKey);
-    const workspaceName=session.user.workspaceName||`${session.user.email?.split('@')[0]||'My'} workspace`;
+    const email=session.user.email||'';
+    const displayName=accountDisplayName(email);
+    const workspaceName=session.user.workspaceName||`${displayName} Workspace`;
+    const initials=accountInitials(displayName);
     document.getElementById('workspace-name').textContent=workspaceName;
-    document.getElementById('account-label').textContent=session.user.email||'Private workspace';
-    document.getElementById('account-name').textContent=session.user.email||'Your account';
-    document.getElementById('account-avatar').textContent=(session.user.email||'FF').slice(0,2).toUpperCase();
+    document.getElementById('account-label').textContent=email||'Private workspace';
+    document.getElementById('account-name').textContent=displayName;
+    document.getElementById('account-avatar').textContent=initials;
+    document.getElementById('profile-avatar').textContent=initials;
     let cloudTheme='dark';try{cloudTheme=JSON.parse(localStorage.getItem(cloudUiKey)||'{}').theme||'dark';}catch{}
     const dataResponse=await fetch('/api/data',{credentials:'same-origin'});
     if(!dataResponse.ok)throw new Error('Could not load your private workspace. Check the database setup and refresh.');
@@ -326,11 +353,32 @@ async function initializeApp(){
   }else{
     assistantMessages=loadAssistantHistory(assistantHistoryKey);
     document.getElementById('account-label').textContent='Local demo';
+    document.getElementById('account-name').textContent='Local workspace';
     document.getElementById('account-role').textContent='Local demo';
+    document.getElementById('account-avatar').textContent='VX';
+    document.getElementById('profile-avatar').textContent='VX';
   }
   document.documentElement.dataset.theme=state.theme;
   document.getElementById('theme-toggle').textContent=state.theme==='dark'?'☀':'☾';
-  renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not connected yet. Connect Vercel AI Gateway or a server-side provider credential.';shell.classList.add('ready');
+  const foundationCopy=document.getElementById('production-status-copy');
+  if(foundationCopy) foundationCopy.textContent=session.authRequired
+    ? 'Supabase authentication and private workspace storage are configured. Sign in to use your private cloud workspace. Pesapal payments remain disabled; team SSO and independent security validation are future work.'
+    : 'Supabase is not configured on this deployment. Drafts stay in this browser until private cloud authentication is connected. Pesapal payments remain disabled.';
+  renderTemplates();renderDocuments();renderWorkflows();
+  const health=await refreshAiStatus();
+  const assistantNote=document.getElementById('assistant-config-note');
+  if(assistantNote) assistantNote.textContent=!health
+    ? 'AI status could not be checked. Refresh the workspace and try again.'
+    : !health.paidServicesEnabled
+      ? 'AI generation is paused under VEXUSN’s zero-owner-cost launch policy. No paid provider calls will run until an approved funding plan is enabled.'
+      : aiAvailable
+        ? 'Responses may be inaccurate. Review important information.'
+        : 'AI provider credentials are not configured for this deployment.';
+  const studioNote=document.getElementById('studio-note');
+  if(studioNote&&!aiAvailable) studioNote.textContent=!health?.paidServicesEnabled
+    ? 'AI drafting is paused under the zero-owner-cost launch policy. Manual workspace tools remain available.'
+    : 'Connect an AI provider credential before requesting AI-generated plans.';
+  shell.classList.add('ready');
   if(cloudEnabled)offerLocalImport(legacyState);
 }
 initializeApp().catch(error=>{document.querySelector('.app-shell').classList.add('ready');notify(error.message||'Could not start VEXUSN.');});
