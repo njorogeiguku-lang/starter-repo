@@ -282,9 +282,10 @@ const handleRequest = async (req, res) => {
     if (req.method === 'POST' && path === '/api/auth/register') {
       if (!AUTH_CONFIGURED) return json(res, 503, { error: 'Account registration is not configured on this server.' });
       if (!limited(authAttempts, req, 8, 15 * 60_000)) return json(res, 429, { error: 'Too many attempts. Try again later.' });
-      const body = await readJson(req), email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '', password = body.password, workspaceName = typeof body.workspaceName === 'string' ? body.workspaceName.trim().slice(0, 80) : '';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof password !== 'string' || password.length < 12 || password.length > 1024 || !workspaceName) return json(res, 400, { error: 'Enter a valid email, workspace name, and password of at least 12 characters.' });
+      const body = await readJson(req), email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '', password = body.password;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof password !== 'string' || password.length < 12 || password.length > 1024) return json(res, 400, { error: 'Enter a valid email and a password of at least 12 characters.' });
       const redirectTo = siteUrl(req, '/auth/callback');
+      const workspaceName = (email.split('@')[0] || 'My').slice(0, 60) + ' workspace';
       const result = await supabaseAuth('signup', { method: 'POST', query: { redirect_to: redirectTo }, body: { email, password, data: { workspace_name: workspaceName } } });
       if (!result.ok) return json(res, result.status === 429 ? 429 : 400, { error: result.status === 429 ? 'Too many account requests. Try again later.' : 'We could not create that account. Check the email and try again.' });
       const session = normalizedSession(result.data);
