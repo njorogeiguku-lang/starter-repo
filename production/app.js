@@ -3,7 +3,8 @@ const templates = [
   { id: 'brief', name: 'Project brief', desc: 'Align your team around the client’s goals.', icon: '▤', cls: 'ic-blue', type: 'Project setup' },
   { id: 'kickoff', name: 'Kickoff checklist', desc: 'Make the handoff to delivery feel effortless.', icon: '✓', cls: 'ic-green', type: 'Client onboarding' }
 ];
-const key = 'flowforge-ai-state-v1', cloudUiKey = 'flowforge-ai-cloud-ui-v1';
+const key = 'vexusn-ai-state-v1', cloudUiKey = 'vexusn-ai-cloud-ui-v1';
+let studioMode = 'builder', studioBusy = false, studioLastOutput = '';
 const steps = ['Intake captured', 'Proposal reviewed', 'Project brief shared', 'Kickoff ready'];
 let legacyState = loadState(), state = { ...legacyState, docs: [], workflows: [] }, editingId = null, toastTimer;
 let aiAvailable = false, cloudEnabled = false, saveQueue = Promise.resolve(true), signedInUser = null;
@@ -173,16 +174,51 @@ async function sendAssistantMessage(value) {
     note.textContent = error.message || 'The assistant is unavailable right now.';
   } finally { assistantBusy = false; button.disabled = false; input.disabled = false; input.focus(); }
 }
-function navigate(view) { document.querySelectorAll('.page-content').forEach(el=>el.classList.add('hidden')); document.getElementById(`${view}-view`).classList.remove('hidden'); document.getElementById('crumb').textContent={overview:'Overview',documents:'Documents',workflows:'Workflows',assistant:'AI Assistant'}[view]; document.querySelectorAll('.nav-item').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view)); if(view==='documents')renderDocuments(); if(view==='workflows')renderWorkflows(); if(view==='assistant')renderAssistant(); window.scrollTo(0,0); }
+function navigate(view, mode) { document.querySelectorAll('.page-content').forEach(el=>el.classList.add('hidden')); document.getElementById(`${view}-view`).classList.remove('hidden'); const labels={overview:'Overview',documents:'Projects & documents',workflows:'Client workflows',assistant:'AI Assistant',studio:'AI Workspace'}; document.getElementById('crumb').textContent=labels[view]||'Workspace'; document.querySelectorAll('.nav-item').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view&&(!btn.dataset.mode||btn.dataset.mode===(mode||studioMode)))); if(view==='documents')renderDocuments(); if(view==='workflows')renderWorkflows(); if(view==='assistant')renderAssistant(); if(view==='studio')setStudioMode(mode||studioMode); window.scrollTo(0,0); }
 function roadmap() { showModal(`<div class="eyebrow">THE ROADMAP</div><h2>Built for agency work.</h2><p class="modal-lead">What works in this local MVP, and what still needs a production integration.</p><div class="integration-list"><div class="integration-row"><span class="integration-icon">✦</span><div><strong>Proposal, brief, and kickoff pack</strong><small>Working now · generated from one client intake</small></div><span class="coming">READY</span></div><div class="integration-row"><span class="integration-icon">◎</span><div><strong>OpenAI-assisted writing</strong><small>Available when this app runs with its local server and API access</small></div><span class="coming">CLOUD WORKSPACE</span></div><div class="integration-row"><span class="integration-icon">↗</span><div><strong>Calendar, project tools, and team invitations</strong><small>OAuth connections and shared team roles are planned next.</small></div><span class="coming">NEXT</span></div><div class="integration-row"><span class="integration-icon">◇</span><div><strong>Billing, enterprise SSO, and compliance validation</strong><small>Require provider setup, operational controls, and independent review.</small></div><span class="coming">SETUP</span></div></div><div class="modal-actions"><button class="primary-button" id="roadmap-close">Got it</button></div>`); document.getElementById('roadmap-close').onclick=closeModal; }
+
+
+function setStudioMode(mode){
+  studioMode=['builder','campaign','affiliate','agents'].includes(mode)?mode:'builder';
+  const config={
+    builder:['AI Project Builder','Describe what you want to create. VEXUSN will turn your prompt into a practical build plan.','Example: Build a website for my business. Include pages, user journeys, core features and a launch checklist.','Act as VEXUSN AI Project Builder. Turn the request into a clear, actionable product/build plan. Include requirements, user journeys, feature breakdown, milestones, risks, acceptance criteria and next steps. Do not claim to deploy, publish, purchase, contact people, or access accounts.'],
+    campaign:['Campaign Studio','Plan marketing campaigns and create ready-to-review campaign assets.','Example: Create a launch campaign for my new product.','Act as a marketing campaign strategist. Create a campaign brief with audience, offer, positioning, channels, content calendar, ad creative concepts, copy drafts, budget assumptions clearly marked as estimates, KPIs and launch checklist. Do not publish ads or spend money.'],
+    affiliate:['Affiliate Marketing Studio','Design affiliate programmes, partner workflows and promotional content.','Example: Create an affiliate programme for my online store.','Act as an affiliate marketing strategist. Produce programme structure, partner profile, commission options with assumptions, onboarding steps, content examples, tracking requirements, disclosure reminders and fraud safeguards. Do not enrol partners or make payments.'],
+    agents:['AI Agent Studio','Design agents and define the work they can safely automate.','Example: Design agents to research leads, prepare campaign drafts and report results.','Act as an AI agent architect. Design a practical agent team with roles, triggers, inputs, outputs, tools required, handoffs, approval checkpoints, failure handling and permission boundaries. Distinguish proposed integrations from tools actually connected. Do not claim agents are running or have executed external actions.']
+  }[studioMode];
+  document.getElementById('studio-title').textContent=config[0];
+  document.getElementById('studio-subtitle').textContent=config[1];
+  document.getElementById('studio-prompt').placeholder=config[2];
+  document.querySelectorAll('.studio-mode').forEach(button=>button.classList.toggle('active',button.dataset.mode===studioMode));
+  document.querySelectorAll('.nav-item[data-mode]').forEach(button=>button.classList.toggle('active',button.dataset.mode===studioMode&&button.dataset.view==='studio'));
+}
+async function runStudioPrompt(value){
+  const prompt=String(value||'').trim();if(!prompt||studioBusy)return;
+  studioBusy=true;const button=document.getElementById('studio-run'),note=document.getElementById('studio-note'),output=document.getElementById('studio-output'),copy=document.getElementById('studio-copy');
+  button.disabled=true;button.textContent='Working…';note.textContent='VEXUSN is preparing your draft…';output.textContent='Generating…';copy.disabled=true;
+  const instruction={builder:'You are the VEXUSN AI Project Builder.',campaign:'You are the VEXUSN Campaign Studio.',affiliate:'You are the VEXUSN Affiliate Marketing Studio.',agents:'You are the VEXUSN AI Agent Studio.'}[studioMode];
+  try{
+    const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:instruction+' '+prompt}]})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.error||'VEXUSN could not create that draft. Try again.');
+    studioLastOutput=result.reply||'No output was returned.';
+    output.textContent=studioLastOutput;copy.disabled=false;note.textContent='Draft generated. Review the details before using them.';
+    try{localStorage.setItem('vexusn-studio-last-'+(signedInUser?.id||'local'),JSON.stringify({mode:studioMode,prompt,output:studioLastOutput,updatedAt:Date.now()}));}catch{}
+  }catch(error){output.textContent='';note.textContent=error.message||'The AI workspace is temporarily unavailable.';}
+  finally{studioBusy=false;button.disabled=false;button.textContent='Build with AI →';}
+}
+document.getElementById('studio-form').addEventListener('submit',event=>{event.preventDefault();runStudioPrompt(document.getElementById('studio-prompt').value);});
+document.querySelectorAll('.studio-mode').forEach(button=>button.addEventListener('click',()=>setStudioMode(button.dataset.mode)));
+document.querySelectorAll('.prompt-starter').forEach(button=>button.addEventListener('click',()=>{document.getElementById('studio-prompt').value=button.dataset.prompt;document.getElementById('studio-prompt').focus();}));
+document.getElementById('studio-copy').onclick=async()=>{if(!studioLastOutput)return;try{await navigator.clipboard.writeText(studioLastOutput);notify('AI output copied.');}catch{notify('Copy is unavailable in this browser.');}};
 
 document.getElementById('assistant-form').addEventListener('submit',event=>{event.preventDefault();const input=document.getElementById('assistant-input');sendAssistantMessage(input.value);});
 document.getElementById('assistant-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('assistant-form').requestSubmit();}});
 document.getElementById('clear-chat').onclick=()=>{if(!assistantMessages.length)return;if(!confirm('Clear this browser’s assistant conversation?'))return;assistantMessages=[];saveAssistantHistory();renderAssistant();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet.';};
-document.querySelectorAll('.nav-item').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.view));
-document.getElementById('new-document').onclick=()=>openIntake(); document.getElementById('new-document-list').onclick=()=>openIntake();
+document.querySelectorAll('.nav-item').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.view,btn.dataset.mode));
+document.getElementById('new-document').onclick=()=>navigate('studio','builder'); document.getElementById('new-document-list').onclick=()=>openIntake();
 document.getElementById('start-workflow').onclick=()=>openIntake();
-document.getElementById('explore-templates').onclick=()=>document.getElementById('template-grid').scrollIntoView({behavior:'smooth'});
+document.getElementById('explore-templates').onclick=()=>navigate('studio','builder');
 document.getElementById('all-templates').onclick=()=>openIntake(); document.getElementById('view-documents').onclick=()=>navigate('documents'); document.getElementById('view-workflows').onclick=()=>navigate('workflows');
 ['integrations-link','integrations-link-top','integrations-link-foot','integrations-link-work'].forEach(id=>document.getElementById(id).onclick=roadmap);
 document.getElementById('modal-close').onclick=closeModal; document.getElementById('modal').onclick=e=>{if(e.target.id==='modal')closeModal();}; document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
@@ -190,8 +226,8 @@ document.getElementById('billing-link').onclick=()=>location.assign('/billing');
 document.getElementById('theme-toggle').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=state.theme;document.getElementById('theme-toggle').textContent=state.theme==='dark'?'☀':'☾';saveState();};
 document.getElementById('share-app').onclick=()=>{
   const link=location.origin;
-  showModal(`<div class="eyebrow">SHARE FLOWFORGE</div><h2>Invite someone to FlowForge</h2><p class="modal-lead">Share this secure sign-in link. Each person creates their own account and private workspace.</p><div class="phone-url-list"><a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a></div><button class="secondary-button copy-invite" id="copy-app-link">Copy sign-in link</button><p class="phone-footnote">This link opens the hosted app. It does not grant access to your workspace documents.</p><div class="modal-actions"><button class="primary-button" id="share-close">Done</button></div>`);
-  document.getElementById('copy-app-link').onclick=async()=>{try{await navigator.clipboard.writeText(link);notify('FlowForge sign-in link copied.');}catch{notify('Select and copy the sign-in link above.');}};
+  showModal(`<div class="eyebrow">SHARE VEXUSN</div><h2>Invite someone to VEXUSN</h2>`<p class="modal-lead">Share this secure sign-in link. Each person creates their own account and private workspace.</p><div class="phone-url-list"><a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a></div><button class="secondary-button copy-invite" id="copy-app-link">Copy sign-in link</button><p class="phone-footnote">This link opens the hosted app. It does not grant access to your workspace documents.</p><div class="modal-actions"><button class="primary-button" id="share-close">Done</button></div>`);
+  document.getElementById('copy-app-link').onclick=async()=>{try{await navigator.clipboard.writeText(link);notify('VEXUSN sign-in link copied.');}catch{notify('Select and copy the sign-in link above.');}};
   document.getElementById('share-close').onclick=closeModal;
 };document.getElementById('sign-out').onclick=async()=>{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});window.location.assign('/login');};
 document.getElementById('document-search').addEventListener('input',renderDocuments); document.getElementById('document-filter').addEventListener('change',renderDocuments);
@@ -234,4 +270,4 @@ async function initializeApp(){
   renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet. Add OPENAI_API_KEY to the server environment.';shell.classList.add('ready');
   if(cloudEnabled)offerLocalImport(legacyState);
 }
-initializeApp().catch(error=>{document.querySelector('.app-shell').classList.add('ready');notify(error.message||'Could not start FlowForge.');});
+initializeApp().catch(error=>{document.querySelector('.app-shell').classList.add('ready');notify(error.message||'Could not start VEXUSN.');});
