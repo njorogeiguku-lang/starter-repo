@@ -10,5 +10,6 @@
       "maxDuration": 60,
       "includeFiles": "production/**"
     }
-  }
+  },
+  "$schema": "https://openapi.vercel.sh/vercel.json"
 }
