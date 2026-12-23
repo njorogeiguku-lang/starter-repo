@@ -25,10 +25,11 @@ const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' :
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const BILLING_KEY = BILLING_SECRET ? createHash('sha256').update(BILLING_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.js', 'billing.css']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
+const publicStoreAttempts = new Map();
 
 if (IS_PUBLIC && !AUTH_CONFIGURED) throw new Error('Refusing public startup: configure Supabase Auth and VEXUSN_SESSION_SECRET first.');
 if (AUTH_CONFIGURED && SESSION_SECRET.length < 32) throw new Error('VEXUSN_SESSION_SECRET must contain at least 32 characters.');
@@ -423,6 +424,7 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://localhost'), path = url.pathname;
     if (req.method === 'POST' && path === '/api/billing/webhook') return await handleBillingWebhook(req, res);
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
+    if (req.method === 'GET' && /^\/s\/[a-z0-9][a-z0-9-]{2,47}$/i.test(path)) return sendFile(res, 'store.html');
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
     if (req.method === 'GET' && ['/billing.css', '/billing.js'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && ['/login', '/login.html', '/auth/callback', '/auth/reset'].includes(path)) {
@@ -586,7 +588,7 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET' && path.startsWith('/api/')) return json(res, 401, { error: 'Sign in to continue.' });
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 401, { error: 'Sign in to continue.' });
     }
-    if (BILLING_REQUIRED && currentSession && !path.startsWith('/api/billing/')) {
+    if (BILLING_REQUIRED && currentSession && !path.startsWith('/api/billing/') && !path.startsWith('/api/public/store/')) {
       const subscription = await getBillingSubscription(currentSession.user.id).catch(() => null);
       if (!billingEntitlement(subscription)) {
         if (req.method === 'GET' && ['/', '/index.html'].includes(path)) { responseHeaders(res, 'text/plain; charset=utf-8'); res.writeHead(302, { Location: '/billing' }); return res.end(); }
@@ -594,6 +596,24 @@ const server = createServer(async (req, res) => {
       }
     }
     // Store management: all writes are scoped by Supabase RLS to the signed-in workspace.
+    const publicStoreMatch = path.match(/^\/api\/public\/store\/([a-z0-9][a-z0-9-]{2,47})$/i);
+    if (req.method === 'GET' && publicStoreMatch) {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return json(res, 503, { error: 'Public storefronts are not configured.' });
+      if (!limited(publicStoreAttempts, req, 60, 60_000)) return json(res, 429, { error: 'Too many store requests. Try again shortly.' });
+      const slug = publicStoreMatch[1].toLowerCase();
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12_000);
+      try {
+        const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` };
+        const storeResponse = await fetch(`${SUPABASE_URL}/rest/v1/storefronts?select=id,slug,display_name,description,logo_url&slug=eq.${encodeURIComponent(slug)}&is_active=eq.true&limit=1`, { headers, signal: controller.signal });
+        const stores = await storeResponse.json().catch(() => []);
+        const store = storeResponse.ok && Array.isArray(stores) ? stores[0] : null;
+        if (!store) return json(res, 404, { error: 'This storefront is not available.' });
+        const productResponse = await fetch(`${SUPABASE_URL}/rest/v1/products?select=id,slug,name,description,image_urls,price_minor,currency,inventory_count&workspace_id=eq.${encodeURIComponent(store.id ? (await fetch(`${SUPABASE_URL}/rest/v1/storefronts?select=workspace_id&slug=eq.${encodeURIComponent(slug)}&limit=1`, { headers, signal: controller.signal })).json().then(rows => rows?.[0]?.workspace_id) : '')}&is_published=eq.true&order=created_at.desc&limit=100`, { headers, signal: controller.signal });
+        const products = await productResponse.json().catch(() => []);
+        if (!productResponse.ok || !Array.isArray(products)) return json(res, 502, { error: 'Could not load this store’s products.' });
+        return json(res, 200, { storefront: store, products });
+      } finally { clearTimeout(timer); }
+    }
     if (path === '/api/storefront' && ['GET', 'PUT'].includes(req.method)) {
       const session = await authenticated(req, res);
       if (!session) return json(res, 401, { error: 'Sign in to manage your store.' });
