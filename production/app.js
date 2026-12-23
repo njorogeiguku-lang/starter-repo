@@ -253,6 +253,7 @@ async function initializeApp(){
   if(!response.ok)throw new Error('Could not check your sign-in. Refresh the page to try again.');
   const session=await response.json();cloudEnabled=Boolean(session.authRequired&&session.authenticated);
   const accountLink=document.getElementById('account-link');accountLink.classList.toggle('hidden',!session.authRequired||session.authenticated);accountLink.onclick=()=>location.assign('/account');
+  document.getElementById('sign-out').classList.toggle('hidden',!session.authenticated);
   document.getElementById('share-app').classList.toggle('hidden',!cloudEnabled);
   document.getElementById('billing-link').classList.toggle('hidden',!cloudEnabled);
   if(cloudEnabled){
