@@ -185,3 +185,12 @@ test('campaign studio is explicitly text-only until a media provider is approved
   assert.match(res.body, /text drafts only/i);
   assert.match(res.body, /does not publish posts or generate image\/video files/i);
 });
+
+test('sign-in page uses the VEXUSN brand consistently', async () => {
+  const req = request('/api/handler?__vexusn_path=%2Flogin');
+  const res = responseRecorder();
+  await handler(req, res);
+  assert.equal(res.status, 200);
+  assert.match(res.body, /VEXUSN/);
+  assert.doesNotMatch(res.body, /FlowForge/i);
+});
