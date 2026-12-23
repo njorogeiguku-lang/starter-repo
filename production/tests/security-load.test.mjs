@@ -26,9 +26,9 @@ before(async () => {
       PORT: String(port),
       HOST: "127.0.0.1",
       NODE_ENV: "test",
-      SUPABASE_URL: "",
-      SUPABASE_ANON_KEY: "",
-      VEXUSN_SESSION_SECRET: "",
+      SUPABASE_URL: "https://auth-test.invalid",
+      SUPABASE_ANON_KEY: "test-publishable-key",
+      VEXUSN_SESSION_SECRET: "test-session-secret-with-at-least-32-characters",
       OPENAI_API_KEY: "",
       AI_GATEWAY_API_KEY: ""
     },
@@ -65,7 +65,7 @@ test("security headers are present on API responses", async () => {
 
 test("private workspace and media endpoints fail closed for anonymous visitors", async () => {
   const data = await fetch(baseUrl + "/api/data", { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" });
-  assert.equal(data.status, 503, "workspace persistence must remain unavailable when authentication is not configured");
+  assert.equal(data.status, 401, "private workspace writes must require an authenticated session");
   const media = await fetch(baseUrl + "/api/media/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "image", prompt: "test" }) });
   assert.equal(media.status, 401);
   const status = await fetch(baseUrl + "/api/media/status");
@@ -78,7 +78,7 @@ test("AI chat and document generation reject anonymous requests before provider 
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ messages: [{ role: "user", content: "hello" }] })
   });
-  assert.equal(chat.status, 503);
+  assert.equal(chat.status, 401);
   assert.match((await chat.json()).error, /sign in|authentication/i);
 
   const generate = await fetch(baseUrl + "/api/generate", {
@@ -86,7 +86,7 @@ test("AI chat and document generation reject anonymous requests before provider 
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ client: "Test", project: "Test", service: "Test", goal: "Test" })
   });
-  assert.equal(generate.status, 503);
+  assert.equal(generate.status, 401);
   assert.match((await generate.json()).error, /sign in|authentication/i);
 });
 
