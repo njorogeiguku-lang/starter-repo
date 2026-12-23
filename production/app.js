@@ -224,6 +224,19 @@ async function saveStoreSettings(event) {
   }catch(error){feedback.textContent=error.message||'Could not save storefront.';}
   finally{button.disabled=false;}
 }
+async function createProductWithAgent(event) {
+  event.preventDefault();
+  const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('agent-product-feedback');
+  const price=Number(document.getElementById('agent-product-price').value),stockValue=document.getElementById('agent-product-stock').value;
+  button.disabled=true;feedback.textContent='The AI listing agent is drafting and saving your product…';
+  try{
+    const response=await fetch('/api/agents/product-listing',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:document.getElementById('agent-product-idea').value,price,inventoryCount:stockValue===''?null:Number(stockValue),imageUrl:document.getElementById('agent-product-image').value.trim()})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'The listing agent could not create this draft.');
+    form.reset();feedback.textContent='AI created and saved “'+(result.product?.name||'your product')+'” as a draft. Review it in your catalogue.';
+    await loadStore();
+  }catch(error){feedback.textContent=error.message||'The listing agent could not complete this task.';}
+  finally{button.disabled=false;}
+}
 async function createStoreProduct(event) {
   event.preventDefault();
   const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('product-feedback');
@@ -245,6 +258,7 @@ document.getElementById('assistant-input').addEventListener('keydown',event=>{if
 document.getElementById('clear-chat').onclick=()=>{if(!assistantMessages.length)return;if(!confirm('Clear this browser’s assistant conversation?'))return;assistantMessages=[];saveAssistantHistory();renderAssistant();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet.';};
 document.querySelectorAll('.nav-item').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.view));
 document.getElementById('store-settings-form').addEventListener('submit',saveStoreSettings);
+document.getElementById('agent-product-form').addEventListener('submit',createProductWithAgent);
 document.getElementById('product-create-form').addEventListener('submit',createStoreProduct);
 document.getElementById('refresh-products').onclick=loadStore;
 document.getElementById('product-name').addEventListener('input',event=>{const slug=document.getElementById('product-slug');if(!slug.dataset.edited)slug.value=event.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});
