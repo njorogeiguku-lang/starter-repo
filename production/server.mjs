@@ -822,6 +822,55 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { product: result.data[0] });
     }
 
+    if (path === '/api/store-orders' && ['GET','POST'].includes(req.method)) {
+      const session = await authenticated(req, res);
+      if (!session) return json(res, 401, { error: 'Sign in to manage store orders.' });
+      const workspaceId = await workspaceFor(session);
+      if (req.method === 'GET') {
+        const orders = await supabaseRest(`store_orders?select=id,order_number,status,currency,total_minor,buyer_label,buyer_contact,created_at&workspace_id=eq.${encodeURIComponent(workspaceId)}&order=created_at.desc&limit=100`, session);
+        if (!orders.ok) return json(res, 502, { error: 'Could not load store orders.' });
+        const items = [];
+        for (const order of orders.data || []) {
+          const lines = await supabaseRest(`store_order_items?select=id,product_name,unit_price_minor,quantity,line_total_minor&order_id=eq.${encodeURIComponent(order.id)}&order=id.asc`, session);
+          if (!lines.ok) return json(res, 502, { error: 'Could not load order items.' });
+          items.push({ order_id: order.id, lines: lines.data || [] });
+        }
+        return json(res, 200, { orders: (orders.data || []).map(order => ({ ...order, items: items.find(entry => entry.order_id === order.id)?.lines || [] })) });
+      }
+      if (!SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Secure order creation is not configured yet.' });
+      const body = await readJson(req);
+      const buyerLabel = typeof body.buyerLabel === 'string' ? body.buyerLabel.trim() : '';
+      const buyerContact = typeof body.buyerContact === 'string' ? body.buyerContact.trim() : '';
+      if (buyerLabel.length > 100 || buyerContact.length > 160 || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30) return json(res, 400, { error: 'Enter valid buyer details and between 1 and 30 order items.' });
+      const seen = new Set(), items = [];
+      for (const item of body.items) {
+        if (!item || !validId(item.productId) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 100 || seen.has(item.productId)) return json(res, 400, { error: 'Each product must be unique and have a quantity from 1 to 100.' });
+        seen.add(item.productId); items.push({ product_id: item.productId, quantity: item.quantity });
+      }
+      try {
+        const created = await supabaseAdminRest('rpc/create_vexusn_store_order', { method: 'POST', body: { p_workspace_id: workspaceId, p_items: items, p_buyer_label: buyerLabel, p_buyer_contact: buyerContact } });
+        if (!created.ok || !created.data?.id) {
+          console.warn('Store order creation rejected', created.status);
+          return json(res, created.status === 400 ? 400 : 502, { error: 'Could not create the order. Check product availability and try again.' });
+        }
+        return json(res, 201, { order: created.data });
+      } catch (error) {
+        console.warn('Store order creation failed', error.name || 'Error');
+        return json(res, 503, { error: 'Order creation is temporarily unavailable.' });
+      }
+    }
+    const storeOrderRoute = path.match(/^\/api\/store-orders\/([0-9a-f-]{36})$/i);
+    if (storeOrderRoute && req.method === 'PATCH') {
+      const session = await authenticated(req, res);
+      if (!session) return json(res, 401, { error: 'Sign in to manage store orders.' });
+      const workspaceId = await workspaceFor(session), body = await readJson(req);
+      if (body.status !== 'cancelled') return json(res, 400, { error: 'Only pending orders can be cancelled in this preview.' });
+      const updated = await supabaseRest(`store_orders?id=eq.${encodeURIComponent(storeOrderRoute[1])}&workspace_id=eq.${encodeURIComponent(workspaceId)}&status=eq.pending`, session, { method: 'PATCH', body: { status: 'cancelled', updated_at: new Date().toISOString() }, prefer: 'return=representation' });
+      if (!updated.ok) return json(res, 400, { error: 'Could not cancel this order.' });
+      if (!updated.data?.length) return json(res, 404, { error: 'Pending order not found in this workspace.' });
+      return json(res, 200, { order: updated.data[0] });
+    }
+
     if (req.method === 'GET' && path === '/api/data') {
       if (!currentSession) return json(res, 503, { error: 'Cloud storage is not configured.' });
       const [docsResult, workflowsResult] = await Promise.all([
