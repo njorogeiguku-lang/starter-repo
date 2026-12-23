@@ -4,6 +4,7 @@ import { createHash, createHmac, createCipheriv, createDecipheriv, randomBytes, 
 import { isIP } from 'node:net';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createPesapalClient } from './pesapal.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 4173);
@@ -17,6 +18,12 @@ const BILLING_SECRET = process.env.VEXUSN_BILLING_SECRET || '';
 const AUTH_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && SESSION_SECRET);
 const BILLING_REQUIRED = process.env.BILLING_REQUIRED === 'true';
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
+const PESAPAL_ENV = process.env.PESAPAL_ENV || 'sandbox';
+const PESAPAL_CONSUMER_KEY = process.env.PESAPAL_CONSUMER_KEY || '';
+const PESAPAL_CONSUMER_SECRET = process.env.PESAPAL_CONSUMER_SECRET || '';
+const PESAPAL_IPN_ID = process.env.PESAPAL_IPN_ID || '';
+const PESAPAL_SITE_URL = (process.env.VEXUSN_SITE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\\/$/, '');
+const PESAPAL_CONFIGURED = PESAPAL_ENV === 'sandbox' && Boolean(PESAPAL_CONSUMER_KEY && PESAPAL_CONSUMER_SECRET && PESAPAL_IPN_ID && /^https:\\/\\//i.test(PESAPAL_SITE_URL));
 const PAYSTACK_PLAN_CODES = { solo: process.env.PAYSTACK_PLAN_CODE_SOLO || '', studio: process.env.PAYSTACK_PLAN_CODE_STUDIO || '', agency: process.env.PAYSTACK_PLAN_CODE_AGENCY || '' };
 const BILLING_CONFIGURED = Boolean(SUPABASE_SERVICE_ROLE_KEY && PAYSTACK_SECRET_KEY && BILLING_SECRET && Object.values(PAYSTACK_PLAN_CODES).every(Boolean));
 const API_KEY = process.env.OPENAI_API_KEY || '';
@@ -32,6 +39,7 @@ const chatAttempts = new Map();
 const publicStoreAttempts = new Map();
 const publicCheckoutAttempts = new Map();
 const agentAttempts = new Map();
+const pesapalNoticeAttempts = new Map();
 
 if (IS_PUBLIC && !AUTH_CONFIGURED) throw new Error('Refusing public startup: configure Supabase Auth and VEXUSN_SESSION_SECRET first.');
 if (AUTH_CONFIGURED && SESSION_SECRET.length < 32) throw new Error('VEXUSN_SESSION_SECRET must contain at least 32 characters.');
@@ -421,11 +429,54 @@ async function bankBillingCallback(req, res) {
   return json(res, 200, { active: true, currentPeriodEnd: periodEnd, tier: checkout.tier, paymentMethod: 'bank' });
 }
 
+
+function getPesapalClient() {
+  if (!PESAPAL_CONFIGURED) throw new Error('Pesapal sandbox is not configured.');
+  return createPesapalClient({
+    consumerKey: PESAPAL_CONSUMER_KEY,
+    consumerSecret: PESAPAL_CONSUMER_SECRET,
+    environment: 'sandbox'
+  });
+}
+async function verifyPesapalNotice(trackingId, merchantReference = '') {
+  if (!SUPABASE_SERVICE_ROLE_KEY || !PESAPAL_CONFIGURED) throw new Error('Pesapal payment verification is not configured.');
+  if (!/^[0-9a-f-]{36}$/i.test(trackingId || '')) throw Object.assign(new Error('Invalid payment tracking ID.'), { status: 400 });
+  const filter = merchantReference
+    ? `merchant_reference=eq.${encodeURIComponent(merchantReference)}`
+    : `tracking_id=eq.${encodeURIComponent(trackingId)}`;
+  const found = await supabaseAdminRest(`store_payment_attempts?select=id,workspace_id,order_id,merchant_reference,tracking_id,expected_amount_minor,currency,status&${filter}&limit=1`);
+  const attempt = found.ok && Array.isArray(found.data) ? found.data[0] : null;
+  if (!attempt) throw Object.assign(new Error('Payment attempt not found.'), { status: 404 });
+  if (attempt.tracking_id && attempt.tracking_id !== trackingId) throw Object.assign(new Error('Payment tracking ID mismatch.'), { status: 400 });
+  const verified = await getPesapalClient().getTransactionStatus(trackingId);
+  if (verified.trackingId !== trackingId || verified.merchantReference !== attempt.merchant_reference) {
+    throw Object.assign(new Error('Pesapal transaction does not match the order.'), { status: 409 });
+  }
+  const applied = await supabaseAdminRest('rpc/apply_vexusn_pesapal_status', {
+    method: 'POST',
+    body: {
+      p_tracking_id: trackingId,
+      p_merchant_reference: attempt.merchant_reference,
+      p_status_code: verified.statusCode,
+      p_amount: verified.amount,
+      p_currency: verified.currency,
+      p_confirmation_code: verified.confirmationCode,
+      p_payment_method: verified.paymentMethod
+    }
+  });
+  if (!applied.ok) {
+    console.warn('Pesapal payment state update rejected', applied.status);
+    throw Object.assign(new Error('Payment status could not be saved yet.'), { status: 503 });
+  }
+  return { status: applied.data?.status || 'pending', orderNumber: attempt.merchant_reference };
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', 'http://localhost'), path = url.pathname;
     if (req.method === 'POST' && path === '/api/billing/webhook') return await handleBillingWebhook(req, res);
-    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
+    const pesapalIpnPath = path === '/api/public/store/pesapal/ipn';
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !pesapalIpnPath && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
     if (req.method === 'GET' && /^\/s\/[a-z0-9][a-z0-9-]{2,47}$/i.test(path)) return sendFile(res, 'store.html');
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
     if (req.method === 'GET' && path === '/campaigns') return sendFile(res, 'campaigns.html');
@@ -605,9 +656,135 @@ const server = createServer(async (req, res) => {
         const productResponse = await fetch(`${SUPABASE_URL}/rest/v1/products?select=id,slug,name,description,image_urls,price_minor,currency,inventory_count&workspace_id=eq.${encodeURIComponent(store.workspace_id)}&is_published=eq.true&order=created_at.desc&limit=100`, { headers, signal: controller.signal });
         const products = await productResponse.json().catch(() => []);
         if (!productResponse.ok || !Array.isArray(products)) return json(res, 502, { error: 'Could not load this store’s products.' });
-        return json(res, 200, { storefront: store, products });
+        return json(res, 200, { storefront: store, products, paymentEnabled: PESAPAL_CONFIGURED && Boolean(SUPABASE_SERVICE_ROLE_KEY) });
       } finally { clearTimeout(timer); }
     }
+
+    if ((req.method === 'GET' || req.method === 'POST') && path === '/api/public/store/pesapal/ipn') {
+      if (!PESAPAL_CONFIGURED || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Pesapal sandbox notifications are not configured.' });
+      if (!limited(pesapalNoticeAttempts, req, 90, 60_000)) return json(res, 429, { error: 'Too many payment notifications.' });
+      let notice = {};
+      if (req.method === 'GET') {
+        notice = {
+          OrderTrackingId: url.searchParams.get('OrderTrackingId') || '',
+          OrderMerchantReference: url.searchParams.get('OrderMerchantReference') || '',
+          OrderNotificationType: url.searchParams.get('OrderNotificationType') || ''
+        };
+      } else {
+        notice = await readJson(req);
+      }
+      const trackingId = typeof notice.OrderTrackingId === 'string' ? notice.OrderTrackingId : '';
+      const merchantReference = typeof notice.OrderMerchantReference === 'string' ? notice.OrderMerchantReference : '';
+      const notificationType = typeof notice.OrderNotificationType === 'string' ? notice.OrderNotificationType : '';
+      if (notificationType !== 'IPNCHANGE' || !trackingId || !merchantReference) return json(res, 400, { error: 'Invalid Pesapal notification.' });
+      try {
+        await verifyPesapalNotice(trackingId, merchantReference);
+        return json(res, 200, { orderNotificationType: notificationType, orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200 });
+      } catch (error) {
+        const status = Number.isInteger(error.status) ? error.status : 503;
+        if (status >= 500) console.warn('Pesapal IPN verification deferred', error.name || 'Error');
+        return json(res, status, { error: status >= 500 ? 'Payment verification is temporarily unavailable.' : error.message });
+      }
+    }
+    if (req.method === 'GET' && path === '/api/public/store/pesapal/return') {
+      if (!PESAPAL_CONFIGURED || !SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Pesapal sandbox return verification is not configured.' });
+      const trackingId = url.searchParams.get('OrderTrackingId') || '';
+      const merchantReference = url.searchParams.get('OrderMerchantReference') || '';
+      try {
+        const result = await verifyPesapalNotice(trackingId, merchantReference);
+        responseHeaders(res, 'text/html; charset=utf-8');
+        res.writeHead(200);
+        return res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment status | VEXUSN</title><body style="font-family:system-ui;max-width:42rem;margin:4rem auto;padding:1rem;background:#090a0d;color:#f4f5f7"><h1>Payment status: ${result.status === 'completed' ? 'Confirmed' : result.status === 'review' ? 'Needs review' : result.status === 'failed' ? 'Not completed' : result.status === 'reversed' ? 'Reversed' : 'Pending'}</h1><p>Order ${result.orderNumber} · ${result.status}</p><p>You can close this page. The seller's VEXUSN dashboard will reflect verified payment status.</p><a style="color:#83aaff" href="/">Return to VEXUSN</a></body></html>`);
+      } catch (error) {
+        const status = Number.isInteger(error.status) ? error.status : 503;
+        return json(res, status, { error: status >= 500 ? 'Payment verification is temporarily unavailable. Please refresh shortly.' : error.message });
+      }
+    }
+    if (req.method === 'POST' && path === '/api/public/store/pay') {
+      if (!SUPABASE_SERVICE_ROLE_KEY || !PESAPAL_CONFIGURED) return json(res, 503, { error: 'Secure Pesapal sandbox checkout is not configured.' });
+      if (!limited(publicCheckoutAttempts, req, 3, 60_000)) return json(res, 429, { error: 'Too many checkout attempts. Please wait a minute and try again.' });
+      const body = await readJson(req);
+      const storeSlug = typeof body.storeSlug === 'string' ? body.storeSlug.trim().toLowerCase() : '';
+      const buyerLabel = typeof body.buyerLabel === 'string' ? body.buyerLabel.trim() : '';
+      const buyerContact = typeof body.buyerContact === 'string' ? body.buyerContact.trim() : '';
+      const requestId = typeof body.requestId === 'string' ? body.requestId : '';
+      const referralCode = typeof body.referralCode === 'string' ? body.referralCode.trim() : '';
+      if (!/^[a-z0-9][a-z0-9-]{2,47}$/.test(storeSlug) || !validId(requestId) || buyerLabel.length < 1 || buyerLabel.length > 100 || buyerContact.length < 3 || buyerContact.length > 160 || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30 || (referralCode && !/^[A-Za-z0-9_-]{6,40}$/.test(referralCode))) return json(res, 400, { error: 'Check your name, contact, store, and order items.' });
+      const seen = new Set(), items = [];
+      for (const item of body.items) {
+        if (!item || !validId(item.productId) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 100 || seen.has(item.productId)) return json(res, 400, { error: 'Each product must be unique and have a quantity from 1 to 100.' });
+        seen.add(item.productId); items.push({ product_id: item.productId, quantity: item.quantity });
+      }
+      const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerContact);
+      const billingAddress = isEmail
+        ? { email_address: buyerContact, country_code: 'KE' }
+        : { phone_number: buyerContact, country_code: 'KE' };
+      if (!isEmail && !/^\\+?[0-9 ()-]{7,32}$/.test(buyerContact)) return json(res, 400, { error: 'Enter a valid phone number or email address for payment.' });
+      try {
+        const stores = await supabaseAdminRest(`storefronts?select=workspace_id&slug=eq.${encodeURIComponent(storeSlug)}&is_active=eq.true&limit=1`);
+        const store = stores.ok && Array.isArray(stores.data) ? stores.data[0] : null;
+        if (!store) return json(res, 404, { error: 'This storefront is not available.' });
+        let affiliateId = null;
+        if (referralCode) {
+          const affiliates = await supabaseAdminRest(`affiliates?select=id,workspace_id&referral_code=eq.${encodeURIComponent(referralCode)}&is_active=eq.true&limit=1`);
+          const affiliate = affiliates.ok && Array.isArray(affiliates.data) ? affiliates.data[0] : null;
+          if (affiliate?.workspace_id === store.workspace_id) affiliateId = affiliate.id;
+        }
+        const created = await supabaseAdminRest('rpc/create_vexusn_store_order', { method: 'POST', body: { p_workspace_id: store.workspace_id, p_items: items, p_buyer_label: buyerLabel, p_buyer_contact: buyerContact, p_checkout_request_id: requestId, p_affiliate_id: affiliateId } });
+        const order = created.ok ? created.data : null;
+        if (!order?.id || !order.order_number || !Number.isSafeInteger(Number(order.total_minor)) || Number(order.total_minor) < 1 || order.currency !== 'KES') {
+          console.warn('Pesapal order creation rejected', created.status);
+          return json(res, created.status === 400 ? 400 : 502, { error: 'Could not prepare this KES order for payment. Check availability and try again.' });
+        }
+        if (order.status === 'paid') return json(res, 409, { error: 'This order has already been paid.' });
+        const existing = await supabaseAdminRest(`store_payment_attempts?select=id,status,tracking_id,checkout_url,merchant_reference&order_id=eq.${encodeURIComponent(order.id)}&limit=1`);
+        const previous = existing.ok && Array.isArray(existing.data) ? existing.data[0] : null;
+        if (previous) {
+          if (previous.status === 'submitted' && previous.checkout_url) return json(res, 200, { redirectUrl: previous.checkout_url, orderNumber: order.order_number, reused: true });
+          return json(res, 409, { error: 'A payment attempt already exists for this order. Do not submit it again; refresh the order status or contact the seller.' });
+        }
+        const attemptResult = await supabaseAdminRest('store_payment_attempts', {
+          method: 'POST',
+          body: { workspace_id: store.workspace_id, order_id: order.id, merchant_reference: order.order_number, expected_amount_minor: Number(order.total_minor), currency: order.currency, status: 'creating' },
+          prefer: 'return=representation'
+        });
+        const attempt = attemptResult.ok && Array.isArray(attemptResult.data) ? attemptResult.data[0] : null;
+        if (!attempt?.id) return json(res, 409, { error: 'A payment attempt is already being prepared. Refresh before trying again.' });
+        try {
+          const callbackUrl = new URL('/api/public/store/pesapal/return', PESAPAL_SITE_URL + '/').toString();
+          const cancellationUrl = new URL('/s/' + encodeURIComponent(storeSlug), PESAPAL_SITE_URL + '/').toString();
+          const submitted = await getPesapalClient().submitOrder({
+            reference: order.order_number,
+            currency: order.currency,
+            amount: Number(order.total_minor) / 100,
+            description: ('VEXUSN order ' + order.order_number).slice(0, 100),
+            callbackUrl,
+            cancellationUrl,
+            notificationId: PESAPAL_IPN_ID,
+            billingAddress
+          });
+          const saved = await supabaseAdminRest(`store_payment_attempts?id=eq.${encodeURIComponent(attempt.id)}`, {
+            method: 'PATCH',
+            body: { tracking_id: submitted.trackingId, checkout_url: submitted.redirectUrl, status: 'submitted', updated_at: new Date().toISOString() },
+            prefer: 'return=minimal'
+          });
+          if (!saved.ok) console.warn('Pesapal tracking ID persistence deferred', saved.status);
+          await supabaseAdminRest(`store_orders?id=eq.${encodeURIComponent(order.id)}&workspace_id=eq.${encodeURIComponent(store.workspace_id)}`, {
+            method: 'PATCH', body: { payment_provider: 'pesapal', provider_reference: submitted.trackingId, updated_at: new Date().toISOString() }, prefer: 'return=minimal'
+          });
+          return json(res, 201, { redirectUrl: submitted.redirectUrl, orderNumber: order.order_number });
+        } catch (error) {
+          const nextStatus = error?.code === 'PESAPAL_NETWORK_ERROR' ? 'unknown' : 'failed';
+          await supabaseAdminRest(`store_payment_attempts?id=eq.${encodeURIComponent(attempt.id)}`, { method: 'PATCH', body: { status: nextStatus, updated_at: new Date().toISOString() }, prefer: 'return=minimal' }).catch(() => {});
+          console.warn('Pesapal sandbox order submission failed', error.code || error.name || 'Error');
+          return json(res, 502, { error: nextStatus === 'unknown' ? 'Pesapal may have received this request. Do not retry the same order; wait for its notification or contact the seller.' : 'Pesapal could not prepare checkout. Please create a fresh order request and try again.' });
+        }
+      } catch (error) {
+        console.warn('Pesapal checkout preparation failed', error.name || 'Error');
+        return json(res, 503, { error: 'Secure checkout is temporarily unavailable. Please try again later.' });
+      }
+    }
+
     if (req.method === 'POST' && path === '/api/public/store/checkout') {
       if (!SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Store checkout requests are not configured yet.' });
       if (!limited(publicCheckoutAttempts, req, 5, 60_000)) return json(res, 429, { error: 'Too many checkout attempts. Please wait a minute and try again.' });
