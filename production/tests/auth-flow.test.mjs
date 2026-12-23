@@ -94,7 +94,7 @@ before(async () => {
       const response = await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(1000) });
       if (response.ok) {
         const health = await response.json();
-        if (health.authRequired) { ready = true; break; }
+        if (health.ok === true) { ready = true; break; }
       }
     } catch {}
     await new Promise(resolve => setTimeout(resolve, 150));
