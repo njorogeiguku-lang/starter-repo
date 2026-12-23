@@ -43,15 +43,18 @@ For the VEXUSN preview branch, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and a unique
 
 Do not promote the preview to Production until real registration, email confirmation, sign-in, sign-out, private workspace persistence, AI responses, and mobile browser behavior have been tested. Keep the existing Render service unchanged until that checklist passes.
 
-## Multi-model AI and creative media
+## Unified AI gateway and creative media
 
-VEXUSN provides one chat and Project Builder interface with server-side provider routing. Configure these encrypted Vercel environment variables to enable providers:
+The Vercel deployment routes text-model requests through Vercel AI Gateway. Vercel Functions authenticate with the project's OIDC token, so the deployed Vercel app does not need separate OpenAI, Anthropic, and Google API keys just to select those text models. A Gateway credential is still required for requests, and usage depends on the Vercel team’s access, available credits, provider capacity, and budgets. A successful health check only confirms that a Gateway credential is present; it does not prove that a paid generation request will succeed.
 
-- `OPENAI_API_KEY` and optional `OPENAI_MODEL` (defaults to `gpt-6.3-astra`).
-- `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` to enable Claude.
-- `GEMINI_API_KEY` and optional `GEMINI_MODEL` (defaults to `gemini-3.8-flash`).
-- `HIGGSFIELD_API_KEY` to enable image/video generation. Optional `HIGGSFIELD_IMAGE_MODEL_PATH` and `HIGGSFIELD_VIDEO_MODEL_PATH` select documented catalog endpoints.
+The default model IDs are taken from the live Gateway catalog and can be overridden with encrypted Vercel environment variables:
 
-The browser only receives provider availability and model labels; API credentials remain server-side. The model selector supports Auto, ChatGPT/OpenAI, Claude and Gemini. Auto chooses the first configured text provider in that order; it does not blend or compare answers. Higgsfield generation is asynchronous and uses signed, user-bound job tokens. Media generation requires an authenticated account and can consume paid provider balance. Test with a low-cost prompt and review the provider's current pricing before enabling it for users. Provider keys must never be pasted into chat or committed to Git.
+- `AI_GATEWAY_OPENAI_MODEL`: `openai/gpt-6-sol`
+- `AI_GATEWAY_CLAUDE_MODEL`: `anthropic/claude-opus-4.8`
+- `AI_GATEWAY_GEMINI_MODEL`: `google/gemini-3.8-flash`
 
-Current limitation: this is provider routing, not a claim that the models have identical capabilities. External publishing, affiliate payouts and unattended agent actions still require separate integrations and explicit approval controls.
+For local or non-Vercel hosting, configure `AI_GATEWAY_API_KEY` or the relevant direct provider credentials. Gateway API keys and provider credentials must remain server-side and must never be pasted into chat or committed to Git. Check the Vercel AI Gateway usage and budget controls before enabling customer-facing paid generation.
+
+Image and video generation currently uses a separate Higgsfield integration. It remains unavailable until `HIGGSFIELD_API_KEY` is configured and its live image/video request lifecycle is verified. Do not represent those controls as working while the provider is disconnected.
+
+The browser receives provider availability and model labels only. Auto selects OpenAI through the Gateway when Gateway authentication is available; it does not blend or compare model answers. External publishing, affiliate enrolment/payouts, and autonomous agent execution still require separate integrations and explicit approval controls.
