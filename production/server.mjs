@@ -30,6 +30,7 @@ const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
 const publicStoreAttempts = new Map();
+const publicCheckoutAttempts = new Map();
 const agentAttempts = new Map();
 
 if (IS_PUBLIC && !AUTH_CONFIGURED) throw new Error('Refusing public startup: configure Supabase Auth and VEXUSN_SESSION_SECRET first.');
@@ -606,6 +607,42 @@ const server = createServer(async (req, res) => {
         if (!productResponse.ok || !Array.isArray(products)) return json(res, 502, { error: 'Could not load this store’s products.' });
         return json(res, 200, { storefront: store, products });
       } finally { clearTimeout(timer); }
+    }
+    if (req.method === 'POST' && path === '/api/public/store/checkout') {
+      if (!SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Store checkout requests are not configured yet.' });
+      if (!limited(publicCheckoutAttempts, req, 5, 60_000)) return json(res, 429, { error: 'Too many checkout attempts. Please wait a minute and try again.' });
+      const body = await readJson(req);
+      const storeSlug = typeof body.storeSlug === 'string' ? body.storeSlug.trim().toLowerCase() : '';
+      const buyerLabel = typeof body.buyerLabel === 'string' ? body.buyerLabel.trim() : '';
+      const buyerContact = typeof body.buyerContact === 'string' ? body.buyerContact.trim() : '';
+      const requestId = typeof body.requestId === 'string' ? body.requestId : '';
+      const referralCode = typeof body.referralCode === 'string' ? body.referralCode.trim() : '';
+      if (!/^[a-z0-9][a-z0-9-]{2,47}$/.test(storeSlug) || !validId(requestId) || buyerLabel.length < 1 || buyerLabel.length > 100 || buyerContact.length < 3 || buyerContact.length > 160 || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30 || (referralCode && !/^[A-Za-z0-9_-]{6,40}$/.test(referralCode))) return json(res, 400, { error: 'Check your name, contact, store, and order items.' });
+      const seen = new Set(), items = [];
+      for (const item of body.items) {
+        if (!item || !validId(item.productId) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 100 || seen.has(item.productId)) return json(res, 400, { error: 'Each product must be unique and have a quantity from 1 to 100.' });
+        seen.add(item.productId); items.push({ product_id: item.productId, quantity: item.quantity });
+      }
+      try {
+        const stores = await supabaseAdminRest(`storefronts?select=workspace_id&slug=eq.${encodeURIComponent(storeSlug)}&is_active=eq.true&limit=1`);
+        const store = stores.ok && Array.isArray(stores.data) ? stores.data[0] : null;
+        if (!store) return json(res, 404, { error: 'This storefront is not available.' });
+        let affiliateId = null;
+        if (referralCode) {
+          const affiliates = await supabaseAdminRest(`affiliates?select=id,workspace_id&referral_code=eq.${encodeURIComponent(referralCode)}&is_active=eq.true&limit=1`);
+          const affiliate = affiliates.ok && Array.isArray(affiliates.data) ? affiliates.data[0] : null;
+          if (affiliate?.workspace_id === store.workspace_id) affiliateId = affiliate.id;
+        }
+        const created = await supabaseAdminRest('rpc/create_vexusn_store_order', { method: 'POST', body: { p_workspace_id: store.workspace_id, p_items: items, p_buyer_label: buyerLabel, p_buyer_contact: buyerContact, p_checkout_request_id: requestId, p_affiliate_id: affiliateId } });
+        if (!created.ok || !created.data?.id) {
+          console.warn('Public store order request rejected', created.status);
+          return json(res, created.status === 400 ? 400 : 502, { error: 'We could not submit this order request. Check availability and try again.' });
+        }
+        return json(res, 201, { order: created.data, paymentRequired: false, message: 'Your order request was sent to the seller. No payment has been collected.' });
+      } catch (error) {
+        console.warn('Public store order request failed', error.name || 'Error');
+        return json(res, 503, { error: 'Checkout is temporarily unavailable. Please try again.' });
+      }
     }
     if (req.method === 'POST' && path === '/api/referrals/track') {
       if (!SUPABASE_SERVICE_ROLE_KEY) return json(res, 503, { error: 'Referral tracking is not configured yet.' });
