@@ -97,13 +97,14 @@ The commerce work is being developed separately from the existing agency workspa
 - An AI product-listing agent that turns seller notes into a product name, URL slug, and description, then saves a draft product. Sellers provide the price and stock; AI does not invent those values.
 - Database foundations for orders, order items, affiliate profiles, referral events, and commission records.
 - A dedicated GitHub Actions workflow that checks JavaScript syntax, served storefront assets, and the commerce schema tables.
+- An authenticated AI campaign-planning agent with channel concepts, copy drafts, a seven-day launch calendar, and review notes. The Campaign Studio is linked from the workspace; generated plans are downloadable as JSON drafts and are not auto-published.
 
 ### Not yet implemented or verified
 
 - The new Supabase migration has not yet been applied to a staging or production database.
 - Public catalogue is browse-only; cart, checkout, payment confirmation, refunds, and order fulfilment are not active.
 - Affiliate enrollment UI, referral conversion attribution, commission approval, and payouts are not active.
-- Marketing campaign creation, image/video generation, publishing integrations, and campaign analytics are not active.
+- The text campaign-planning agent is implemented, but image/video asset generation, campaign persistence, publishing integrations, and campaign analytics are not active.
 - The AI listing agent is one bounded task agent, not a general autonomous agent platform.
 - Production deployment, live database integration, and end-to-end tests remain pending.
 
