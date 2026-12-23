@@ -60,6 +60,7 @@ test('health endpoint reports safe local demo configuration', async () => {
   assert.equal(data.ok, true);
   assert.equal(data.authRequired, false);
   assert.equal(data.aiAvailable, false);
+  assert.equal(data.paidServicesEnabled, false);
   assert.equal(data.billingProvider, 'pesapal');
   assert.equal(data.billingConfigured, false);
   assert.equal(data.billingRequired, false);
