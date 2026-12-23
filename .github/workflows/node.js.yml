@@ -24,3 +24,5 @@ jobs:
           node --check production/app.js
           node --check production/login.js
           node --check production/billing.js
+      - name: Run VEXUSN server smoke tests
+        run: node --test production/tests/*.test.mjs
