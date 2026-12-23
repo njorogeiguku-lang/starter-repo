@@ -365,8 +365,13 @@ export async function handleRequest(req, res) {
       const body = await readJson(req), email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { error: 'Enter a valid email address.' });
       const result = await supabaseAuth('recover', { method: 'POST', query: { redirect_to: siteUrl(req, '/auth/reset') }, body: { email } });
-      if (!result.ok && result.status !== 429) console.warn('Password recovery request failed', result.status);
-      return json(res, result.status === 429 ? 429 : 200, { sent: true });
+      if (result.status === 429) return json(res, 429, { error: 'Password reset is temporarily rate-limited. Try again later.' });
+      if (!result.ok && result.status >= 500) {
+        console.warn('Password recovery service unavailable', result.status);
+        return json(res, 502, { error: 'Password reset is temporarily unavailable. Try again later.' });
+      }
+      if (!result.ok) console.warn('Password recovery request rejected', result.status);
+      return json(res, 200, { sent: true });
     }
     if (req.method === 'POST' && path === '/api/auth/password') {
       const session = await authenticated(req, res); if (!session) return json(res, 401, { error: 'Your session expired. Sign in again.' });
