@@ -190,6 +190,7 @@ function addOrderItemRow(products=[]) {
   const remove=document.createElement('button');remove.type='button';remove.className='secondary-button';remove.textContent='Remove item';remove.disabled=host.children.length===0;
   remove.addEventListener('click',()=>{row.remove();const rows=[...host.children];rows.forEach(item=>{const button=item.querySelector('button');if(button)button.disabled=rows.length===1;});});
   row.append(productField,quantityField,remove);host.append(row);
+  for(const item of host.children)item.querySelector('button').disabled=host.children.length===1;
 }
 async function loadStoreOrders(products=[]) {
   const host=document.getElementById('store-orders');
