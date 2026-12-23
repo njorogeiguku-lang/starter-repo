@@ -101,9 +101,12 @@ async function readJson(req) {
   try { return JSON.parse(text || '{}'); } catch { throw Object.assign(new Error('Invalid request.'), { status: 400 }); }
 }
 function limited(map, req, limit, duration) {
-  const forwardedIp = req.headers['cf-connecting-ip'];
-  const clientIp = IS_PUBLIC && process.env.NODE_ENV === 'production' && typeof forwardedIp === 'string' && isIP(forwardedIp.trim())
-    ? forwardedIp.trim()
+  const cloudflareIp = typeof req.headers['cf-connecting-ip'] === 'string' ? req.headers['cf-connecting-ip'].trim() : '';
+  const forwardedFor = typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'] : '';
+  const forwardedIp = forwardedFor.split(',')[0]?.trim() || '';
+  const trustedProxyIp = isIP(cloudflareIp) ? cloudflareIp : isIP(forwardedIp) ? forwardedIp : '';
+  const clientIp = IS_PUBLIC && process.env.NODE_ENV === 'production' && trustedProxyIp
+    ? trustedProxyIp
     : req.socket.remoteAddress || 'unknown';
   const key = clientIp, now = Date.now(), recent = (map.get(key) || []).filter(time => time > now - duration);
   if (recent.length >= limit) { map.set(key, recent); return false; }
