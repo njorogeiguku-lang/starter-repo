@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 
 const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-6-sol";
 const GATEWAY_MODELS = {
@@ -21,7 +21,7 @@ export function providerStatus(requestToken = "") {
     openai: { configured: gateway || Boolean(process.env.OPENAI_API_KEY), model: gateway ? GATEWAY_MODELS.openai : OPENAI_MODEL, via: gateway ? "vercel-ai-gateway" : "direct" },
     claude: { configured: gateway || Boolean(process.env.ANTHROPIC_API_KEY && ANTHROPIC_MODEL), needsModel: !gateway && Boolean(process.env.ANTHROPIC_API_KEY && !ANTHROPIC_MODEL), model: gateway ? GATEWAY_MODELS.claude : ANTHROPIC_MODEL || null, via: gateway ? "vercel-ai-gateway" : "direct" },
     gemini: { configured: gateway || Boolean(process.env.GEMINI_API_KEY), model: gateway ? GATEWAY_MODELS.gemini : GEMINI_MODEL, via: gateway ? "vercel-ai-gateway" : "direct" },
-    higgsfield: { configured: Boolean(process.env.HIGGSFIELD_API_KEY), imageModel: HF_IMAGE_PATH, videoModel: HF_VIDEO_PATH }
+    higgsfield: { configured: Boolean(process.env.HIGGSFIELD_API_KEY_ID && process.env.HIGGSFIELD_API_KEY_SECRET), imageModel: HF_IMAGE_PATH, videoModel: HF_VIDEO_PATH }
   };
 }
 function providerError(status, data, name) {
@@ -132,13 +132,14 @@ function readJob(token, ownerId) {
   } catch { return null; }
 }
 export async function startMedia(prompt, kind, ownerId) {
-  const key = process.env.HIGGSFIELD_API_KEY;
-  if (!key) throw Object.assign(new Error("Image and video generation are not connected. Add HIGGSFIELD_API_KEY in Vercel settings."), { status: 503 });
+  const keyId = process.env.HIGGSFIELD_API_KEY_ID;
+  const keySecret = process.env.HIGGSFIELD_API_KEY_SECRET;
+  if (!keyId || !keySecret) throw Object.assign(new Error("Image and video generation are not connected. Configure the Higgsfield API key ID and secret in server-side settings."), { status: 503 });
   if (!["image", "video"].includes(kind) || typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) throw Object.assign(new Error("Enter a prompt up to 4,000 characters and choose image or video."), { status: 400 });
   const modelPath = kind === "image" ? HF_IMAGE_PATH : HF_VIDEO_PATH;
   const body = kind === "image" ? { prompt: prompt.trim() } : { prompt: prompt.trim(), resolution: "720p", duration: 5, aspect_ratio: "16:9", generate_audio: true };
   const result = await requestJson("https://api.higgsfield.ai/" + modelPath.replace(/^\/+/, ""), {
-    method: "POST", headers: { Authorization: "Key " + key, "Content-Type": "application/json" }, body: JSON.stringify(body)
+    method: "POST", headers: { Authorization: `Key ${keyId}:${keySecret}`, "Content-Type": "application/json", "Idempotency-Key": randomUUID() }, body: JSON.stringify(body)
   }, 30000);
   if (!result.response.ok || !result.data.request_id) throw providerError(result.response.status, result.data, "Higgsfield");
   return { job: signJob({ requestId: result.data.request_id, owner: ownerId, kind, expiresAt: Date.now() + 6 * 60 * 60 * 1000 }), status: result.data.status || "queued", provider: "higgsfield", kind };
@@ -146,9 +147,11 @@ export async function startMedia(prompt, kind, ownerId) {
 export async function mediaStatus(token, ownerId) {
   const job = readJob(token, ownerId);
   if (!job) throw Object.assign(new Error("This media job is invalid or has expired. Start a new generation."), { status: 403 });
-  const key = process.env.HIGGSFIELD_API_KEY;
+  const keyId = process.env.HIGGSFIELD_API_KEY_ID;
+  const keySecret = process.env.HIGGSFIELD_API_KEY_SECRET;
+  if (!keyId || !keySecret) throw Object.assign(new Error("Image and video generation are not connected."), { status: 503 });
   const result = await requestJson("https://api.higgsfield.ai/requests/" + encodeURIComponent(job.requestId) + "/status", {
-    method: "GET", headers: { Authorization: "Key " + key }
+    method: "GET", headers: { Authorization: `Key ${keyId}:${keySecret}` }
   }, 20000);
   if (!result.response.ok) throw providerError(result.response.status, result.data, "Higgsfield");
   const status = String(result.data.status || "processing").toLowerCase();
