@@ -644,7 +644,7 @@ const server = createServer(async (req, res) => {
       const body = await readJson(req), idea = typeof body.idea === 'string' ? body.idea.trim() : '';
       const price = Number(body.price), inventoryCount = body.inventoryCount === '' || body.inventoryCount === null || body.inventoryCount === undefined ? null : Number(body.inventoryCount);
       const imageUrl = typeof body.imageUrl === 'string' ? body.imageUrl.trim() : '';
-      if (idea.length < 8 || idea.length > 3000 || !Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(Math.round(price * 100)) || (inventoryCount !== null && (!Number.isSafeInteger(inventoryCount) || inventoryCount < 0)) || (imageUrl && (imageUrl.length > 2048 || !/^https:\/\//i.test(imageUrl) || !URL.canParse(imageUrl)))) return json(res, 400, { error: 'Describe the product, enter a valid KES price, and check stock and image URL.' });
+      if (idea.length < 8 || idea.length > 3000 || !Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(Math.round(price * 100)) || Math.round(price * 100) < 1 || (inventoryCount !== null && (!Number.isSafeInteger(inventoryCount) || inventoryCount < 0)) || (imageUrl && (imageUrl.length > 2048 || !/^https:\/\//i.test(imageUrl) || !URL.canParse(imageUrl)))) return json(res, 400, { error: 'Describe the product, enter a valid KES price, and check stock and image URL.' });
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 35_000);
       try {
         const ai = await fetch('https://api.openai.com/v1/responses', { method: 'POST', signal: controller.signal, headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({
@@ -660,7 +660,8 @@ const server = createServer(async (req, res) => {
         const name = typeof draft.name === 'string' ? draft.name.trim().slice(0, 160) : '';
         const description = typeof draft.description === 'string' ? draft.description.trim().slice(0, 10000) : '';
         const suggestedSlug = typeof draft.slug === 'string' ? draft.slug.toLowerCase().trim().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) : '';
-        const slug = /^[a-z0-9][a-z0-9-]{1,79}$/.test(suggestedSlug) ? suggestedSlug : name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+        let slug = /^[a-z0-9][a-z0-9-]{1,79}$/.test(suggestedSlug) ? suggestedSlug : name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+        if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(slug)) slug = `product-${randomBytes(3).toString('hex')}`;
         if (!name || !slug || !description) return json(res, 502, { error: 'The listing agent returned an incomplete draft. Please retry.' });
         const workspaceId = await workspaceFor(session);
         const product = { workspace_id: workspaceId, name, slug, description, price_minor: Math.round(price * 100), currency: 'KES', inventory_count: inventoryCount, image_urls: imageUrl ? [imageUrl] : [], is_published: false };
