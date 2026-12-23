@@ -5,6 +5,7 @@ const cart=new Map();
 let storeCurrency='KES';
 let checkoutRequestId='';
 let checkoutBusy=false;
+let paymentEnabled=false;
 function textNode(tag,value,className){const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;return node;}
 function money(minor,currency){try{return new Intl.NumberFormat(undefined,{style:'currency',currency}).format(Number(minor)/100);}catch{return currency+' '+(Number(minor)/100).toFixed(2);}}
 function cartQuantity(){return [...cart.values()].reduce((sum,item)=>sum+item.quantity,0);}
@@ -69,11 +70,17 @@ async function submitOrderRequest(event){
   if(!globalThis.crypto?.randomUUID){status.textContent='Secure checkout is unavailable in this browser. Please update your browser and try again.';return;}
   checkoutRequestId=crypto.randomUUID();
  }
- checkoutBusy=true;button.disabled=true;button.textContent='Sending request…';status.textContent='Submitting your order request securely…';
+ checkoutBusy=true;button.disabled=true;button.textContent=paymentEnabled?'Preparing secure payment…':'Sending request…';status.textContent=paymentEnabled?'Preparing your Pesapal sandbox checkout securely…':'Submitting your order request securely…';
  try{
-  const response=await fetch('/api/public/store/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({storeSlug:slug,buyerLabel:name,buyerContact:contact,requestId:checkoutRequestId,referralCode:/^[A-Za-z0-9_-]{6,40}$/.test(referralCode)?referralCode:'',items:[...cart.values()].map(item=>({productId:item.id,quantity:item.quantity}))})});
+  const endpoint=paymentEnabled?'/api/public/store/pay':'/api/public/store/checkout';
+  const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({storeSlug:slug,buyerLabel:name,buyerContact:contact,requestId:checkoutRequestId,referralCode:/^[A-Za-z0-9_-]{6,40}$/.test(referralCode)?referralCode:'',items:[...cart.values()].map(item=>({productId:item.id,quantity:item.quantity}))})});
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||'Could not send your order request.');
+  if(paymentEnabled){
+   if(typeof result.redirectUrl!=='string'||!/^https:\/\/cybqa\.pesapal\.com\/pesapaliframe\//.test(result.redirectUrl))throw new Error('The secure checkout link could not be validated.');
+   status.textContent='Opening Pesapal secure checkout for order '+(result.orderNumber||'')+'…';
+   location.assign(result.redirectUrl);return;
+  }
   cart.clear();checkoutRequestId='';renderCart();form.reset();
   status.textContent='Order request '+(result.order?.order_number||'received')+' sent. The seller can contact you to confirm availability and next steps. No payment has been collected.';
   button.textContent='Request sent';
@@ -91,6 +98,9 @@ async function load(){
   if(/^[A-Za-z0-9_-]{6,40}$/.test(referralCode)){
    fetch('/api/referrals/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:referralCode,storeSlug:slug}),credentials:'same-origin'}).catch(()=>{});
   }
+  paymentEnabled=result.paymentEnabled===true;
+  document.getElementById('checkout-submit').textContent=paymentEnabled?'Continue to secure payment':'Send order request';
+  document.querySelector('.store-disclaimer').textContent=paymentEnabled?'Sandbox checkout is handled by Pesapal. VEXUSN verifies payment status with Pesapal before updating the order.':'Order requests are sent to the seller for confirmation. Stock is not reserved and no payment is collected through this page.';
   render(result.storefront,result.products||[]);
  }catch(error){document.getElementById('store-name').textContent='Store unavailable';grid.replaceChildren(textNode('p',error.message||'Please try again later.','loading-card'));}
 }
