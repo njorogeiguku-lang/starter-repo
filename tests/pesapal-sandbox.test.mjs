@@ -157,10 +157,10 @@ test('concurrent API calls share one token request under load', async () => {
     throw new Error('Unexpected endpoint');
   };
   const client = createPesapalClient({ consumerKey: 'k', consumerSecret: 's', fetchImpl });
-  const results = await Promise.all(Array.from({length: 150}, () => client.getTransactionStatus(trackingId)));
-  assert.equal(results.length, 150);
+  const results = await Promise.all(Array.from({length: 1000}, () => client.getTransactionStatus(trackingId)));
+  assert.equal(results.length, 1000);
   assert.equal(tokenCalls, 1);
-  assert.equal(statusCalls, 150);
+  assert.equal(statusCalls, 1000);
   assert.ok(results.every(result => result.statusCode === 0));
 });
 
