@@ -105,13 +105,13 @@ from public.store_orders where order_number like 'STRESS-%';
 create or replace function public.try_reserve_test_order(p_order_id uuid)
 returns boolean
 language plpgsql
-as $
+as $$
 begin
   perform public.reserve_vexusn_store_order_stock(p_order_id);
   return true;
 exception when others then
   return false;
 end;
-$;
+$$;
 
 -- The companion shell script calls try_reserve_test_order concurrently.
