@@ -395,7 +395,10 @@ async function initializeApp(){
     document.getElementById('workspace-name').textContent=workspaceName;
     document.getElementById('account-label').textContent=session.user.email||'Private workspace';
     document.getElementById('account-name').textContent=session.user.email||'Your account';
-    document.getElementById('account-avatar').textContent=(session.user.email||'FF').slice(0,2).toUpperCase();
+    const accountInitials=(session.user.email||'VX').split('@')[0].replace(/[^a-z0-9]/gi,' ').trim().split(/\\s+/).filter(Boolean).slice(0,2).map(part=>part[0].toUpperCase()).join('')||'VX';
+    document.getElementById('account-avatar').textContent=accountInitials;
+    document.querySelector('.profile-avatar').textContent=accountInitials;
+    document.querySelector('.workspace-avatar').textContent=(workspaceName.trim()[0]||'W').toUpperCase();
     let cloudTheme='dark';try{cloudTheme=JSON.parse(localStorage.getItem(cloudUiKey)||'{}').theme||'dark';}catch{}
     const dataResponse=await fetch('/api/data',{credentials:'same-origin'});
     if(!dataResponse.ok)throw new Error('Could not load your private workspace. Check the database setup and refresh.');
