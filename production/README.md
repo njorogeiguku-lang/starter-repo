@@ -55,7 +55,7 @@ The default model IDs are taken from the live Gateway catalog and can be overrid
 
 For local or non-Vercel hosting, configure `AI_GATEWAY_API_KEY` or the relevant direct provider credentials. Gateway API keys and provider credentials must remain server-side and must never be pasted into chat or committed to Git. Check the Vercel AI Gateway usage and budget controls before enabling customer-facing paid generation.
 
-Image and video generation is being moved to the **VEXUSN Media Engine**, a private GPU worker running open-source Diffusers pipelines. The first model pair is Stable Diffusion XL for text-to-image and Wan2.2 TI2V-5B for text-to-video. The app talks only to VEXUSN's own worker API; it does not call Higgsfield or another hosted media-generation vendor. Model weights remain replaceable so VEXUSN can fine-tune or train its own checkpoints later.
+Image and video generation is being moved to the **VEXUSN Media Engine**, a private GPU worker running open-source Diffusers pipelines. The first model pair is Stable Diffusion XL (SDXL) for text-to-image and Wan2.2 TI2V-5B for text-to-video. The app talks only to VEXUSN's own worker API; it does not call Higgsfield or another hosted media-generation vendor. Model weights remain replaceable so VEXUSN can fine-tune or train its own checkpoints later.
 
 Configure these encrypted server-side Vercel environment variables only after a private worker has been provisioned and tested:
 - `VEXUSN_GENERATION_API_URL`: HTTPS base URL of the VEXUSN GPU worker.
