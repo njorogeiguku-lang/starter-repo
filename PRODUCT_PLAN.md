@@ -29,7 +29,7 @@ An illustrative path is 20 Solo + 25 Studio + 5 Agency customers at 50 payers ($
 3. **An editable document library:** Save drafts locally, search and filter them, and export an HTML copy. Future hosted version should add version history, approval, and DOCX/PDF export.
 4. **A real onboarding tracker:** Mark intake, proposal review, brief sharing, and kickoff readiness complete; preserve progress between visits.
 
-The production folder adds email accounts and Supabase-backed workspaces. Paystack card billing is implemented for three configurable monthly plans. A 30-day trial uses card checkout with a refundable KES 3 verification charge and schedules the first monthly debit for 30 days later. Live payments remain disabled until the merchant account, plan codes, webhook, and secrets are configured and end-to-end sandbox verification passes. The pricing and revenue targets below remain hypotheses, not evidence of product-market fit.
+The production folder adds email accounts and Supabase-backed workspaces. Paystack has been removed from the production code and storefront provider constraint. Platform subscription checkout is disabled; the billing page does not request payment. Pesapal is being integrated for sandbox-only storefront checkout, and remains disabled until staging credentials, IPN registration, database settlement, and a real sandbox payment are verified. The pricing and revenue targets below remain hypotheses, not evidence of product-market fit.
 
 ## Coverage against the original brief
 
@@ -39,7 +39,7 @@ The production folder adds email accounts and Supabase-backed workspaces. Paysta
 | Three-step onboarding, themes, and visible progress | Implemented in the local MVP. |
 | Save at least five hours per week | Not claimed or measured; validate with pilots before using this promise. |
 | AI-generated agency documents | Implemented behind the local server, subject to network access, API access, and API usage charges. The live generation smoke test could not complete in this execution environment. |
-| 30-day card-backed trial | Paystack trial flow is implemented in the production version: KES 3 verification, refund request, 30-day scheduled subscription, cancellation, and signed billing webhooks. Live setup and the full payment lifecycle remain unverified pending provider onboarding. |
+| Subscription billing | Disabled. No card or bank checkout is available. A separate Pesapal storefront sandbox flow is under verification; recurring subscriptions are not implemented. |
 | TLS 1.3, AES-256 managed storage, OAuth/SAML, RBAC, durable audit logs | Production architecture requirements only; not implemented in this local single-user app. |
 | GDPR/HIPAA compliance and zero data retention | Not established. Provider terms, organization settings, legal applicability, and independent controls require verification. `store: false` is requested for Responses API calls, but is not a zero-retention guarantee. |
 | Acquisition of the first 50/100/200 customers | Three experiment phases are described below; no customers have been acquired through this prototype. |
@@ -62,7 +62,7 @@ Browser UI ── same-origin ──> localhost Node server ──> OpenAI Respo
 Production direction
 Browser UI ── TLS ──> authenticated API ──> tenant-scoped database
                            ├─ AI provider adapter / secrets manager
-                           ├─ billing webhook handler
+                           ├─ payment provider adapter (sandbox only)
                            └─ durable security and workflow audit events
 ```
 
@@ -70,7 +70,7 @@ The current app stores drafts in browser local storage and uses a localhost-only
 
 The server now supports a **small invite-only pilot gate** when configured to bind publicly: one shared invite code, temporary in-memory sessions, and an attempt limit. It fails closed if public binding is requested without a code. This is suitable only for an HTTPS-hosted test with synthetic or non-sensitive data; it is not user accounts, per-person invitations, tenant isolation, or a production identity system.
 
-**Production foundation:** Plain HTML/CSS/JavaScript plus a dependency-free Node server, Supabase/PostgreSQL for tenant-scoped data, Supabase email/password authentication, Paystack for card subscriptions, and the OpenAI Responses API behind a server-side adapter. Supabase, Paystack, and Render still require merchant/account configuration; no live public deployment is configured here.
+**Production foundation:** Plain HTML/CSS/JavaScript plus a dependency-free Node server, Supabase/PostgreSQL for tenant-scoped data, Supabase email/password authentication, and a server-side Pesapal sandbox adapter for storefront checkout. Platform subscriptions remain disabled. AI requires an optional provider API key and can incur charges, so it remains disabled until usage is approved. Vercel Preview and the isolated Supabase staging project are used for validation; no paid Render service is part of the deployment.
 
 Request a provider’s documented retention and training terms and configure eligible zero-retention options where available; do not promise zero retention without verifying the selected service and contract. Add OAuth or SAML only when needed by customers, with role-based permissions and auditable access changes. Treat GDPR/HIPAA applicability, contractual obligations, and any compliance claim as matters requiring specialist review and evidence; software features alone do not establish compliance or certification. Do not market this prototype as secure for regulated or confidential production data.
 
