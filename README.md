@@ -11,7 +11,7 @@ A standalone agency workflow and document automation app, independent from Taxio
 
 Follow [production/README.md](production/README.md). The Vercel project uses `production/` as its Root Directory. Keep testing on the `build/commerce-foundation` Preview branch with the isolated Supabase staging project. Do not enable paid hosting or promote to Production until account creation, email confirmation, password reset, cross-account isolation, Pesapal sandbox checkout and callbacks, and mobile layouts are verified.
 
-The Vercel Preview deployment is configured, but the full customer journey is not yet verified. The staging Pesapal IPN ID and server-only Supabase service-role secret are still required for payment testing. AI provider access is also disabled until API usage costs are approved. Do not commit `.env.local` or paste API keys into chat.
+The Vercel Preview deployment is configured, but the full customer journey is not yet verified. The staging Pesapal IPN ID and server-only Supabase secret API key (`sb_secret_...`) are still required for payment testing. AI provider access is also disabled until API usage costs are approved. Do not commit `.env.local` or paste API keys into chat.
 
 ## Production readiness boundary
 
