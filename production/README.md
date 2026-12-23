@@ -55,6 +55,15 @@ The default model IDs are taken from the live Gateway catalog and can be overrid
 
 For local or non-Vercel hosting, configure `AI_GATEWAY_API_KEY` or the relevant direct provider credentials. Gateway API keys and provider credentials must remain server-side and must never be pasted into chat or committed to Git. Check the Vercel AI Gateway usage and budget controls before enabling customer-facing paid generation.
 
-Image and video generation currently uses a separate Higgsfield integration. It remains unavailable until both `HIGGSFIELD_API_KEY_ID` and `HIGGSFIELD_API_KEY_SECRET` are configured as encrypted server-side variables and its live image/video request lifecycle is verified. The integration follows Higgsfield's documented `Authorization: Key KEY_ID:KEY_SECRET` format and sends an idempotency key on generation requests. Never expose either credential to the browser or commit it to Git. Do not represent those controls as working while the provider is disconnected.
+Image and video generation is being moved to the **VEXUSN Media Engine**, a private GPU worker running open-source Diffusers pipelines. The first model pair is Stable Diffusion XL for text-to-image and Wan2.2 TI2V-5B for text-to-video. The app talks only to VEXUSN's own worker API; it does not call Higgsfield or another hosted media-generation vendor. Model weights remain replaceable so VEXUSN can fine-tune or train its own checkpoints later.
+
+Configure these encrypted server-side Vercel environment variables only after a private worker has been provisioned and tested:
+- `VEXUSN_GENERATION_API_URL`: HTTPS base URL of the VEXUSN GPU worker.
+- `VEXUSN_GENERATION_API_TOKEN`: a long random bearer token shared only by the app server and worker.
+- Optional model overrides: `VEXUSN_IMAGE_MODEL` and `VEXUSN_VIDEO_MODEL`.
+
+The worker API contract is documented in `generation-worker/README.md`. It accepts `POST /v1/generations` with a task, prompt, and allowlisted model; returns a job ID; supports authenticated status polling at `GET /v1/generations/{id}`; and serves short-lived signed media assets from the same HTTPS origin. The app signs job references to the signed-in user and rejects asset URLs from any other origin.
+
+The worker requires a compatible NVIDIA GPU. The Wan2.2 5B model card describes 720p video generation on a single RTX 4090-class GPU; this is not a free or lightweight Vercel Function workload. Do not provision GPU hosting, download large model weights, or enable paid inference until the account holder has approved the provider and an explicit spending cap. Until the worker is deployed and configured, image/video generation correctly reports as unavailable rather than pretending to work. Review each model's license before commercial use: [SDXL OpenRAIL++ terms](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) and [Wan2.2 Apache 2.0 model card](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers).
 
 The browser receives provider availability and model labels only. Auto selects OpenAI through the Gateway when Gateway authentication is available; it does not blend or compare model answers. External publishing, affiliate enrolment/payouts, and autonomous agent execution still require separate integrations and explicit approval controls.
