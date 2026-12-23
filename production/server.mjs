@@ -408,6 +408,7 @@ const handleRequest = async (req, res) => {
       } catch (error) { return json(res, error.status || 502, { error: error.status ? error.message : 'Could not check media generation.' }); }
     }
     if (req.method === 'POST' && path === '/api/chat') {
+      if (!AUTH_CONFIGURED || !currentSession) return json(res, AUTH_CONFIGURED ? 401 : 503, { error: 'Sign in to use VEXUSN AI. Account authentication must be configured before AI requests are accepted.' });
       const gatewayToken = aiGatewayToken(req);
       if (!Object.values(providerStatus(gatewayToken)).some(item => item.configured)) return json(res, 503, { error: 'AI providers are not configured. Connect Vercel AI Gateway or a server-side provider credential.' });
       if (!limited(chatAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Assistant usage is temporarily limited. Try again in a minute.' });
@@ -427,6 +428,7 @@ const handleRequest = async (req, res) => {
       }
     }
     if (req.method === 'POST' && path === '/api/generate') {
+      if (!AUTH_CONFIGURED || !currentSession) return json(res, AUTH_CONFIGURED ? 401 : 503, { error: 'Sign in to generate client documents. Account authentication must be configured before AI requests are accepted.' });
       const gatewayToken = aiGatewayToken(req);
       if (!API_KEY && !gatewayToken) return json(res, 503, { error: 'AI drafting is not configured.' });
       if (!limited(generationAttempts, req, 5, 60_000)) return json(res, 429, { error: 'Drafting limit reached. Try again in a minute.' });
