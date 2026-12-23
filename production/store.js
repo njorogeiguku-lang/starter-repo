@@ -1,4 +1,5 @@
 const slug=location.pathname.split('/').filter(Boolean).at(-1)||'';
+const referralCode=new URLSearchParams(location.search).get('ref')||'';
 const grid=document.getElementById('product-grid');
 function textNode(tag,value,className){const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;return node;}
 function money(minor,currency){try{return new Intl.NumberFormat(undefined,{style:'currency',currency}).format(Number(minor)/100);}catch{return currency+' '+(Number(minor)/100).toFixed(2);}}
@@ -30,6 +31,9 @@ async function load(){
   const response=await fetch('/api/public/store/'+encodeURIComponent(slug),{headers:{Accept:'application/json'}});
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||'This storefront is unavailable.');
+  if(/^[A-Za-z0-9_-]{6,40}$/.test(referralCode)){
+   fetch('/api/referrals/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:referralCode,storeSlug:slug}),credentials:'same-origin'}).catch(()=>{});
+  }
   render(result.storefront,result.products||[]);
  }catch(error){document.getElementById('store-name').textContent='Store unavailable';grid.replaceChildren(textNode('p',error.message||'Please try again later.','loading-card'));}
 }
