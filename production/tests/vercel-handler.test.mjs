@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 
 process.env.VERCEL = '1';
 process.env.NODE_ENV = 'production';
@@ -47,6 +48,9 @@ test('Vercel adapter restores the original API path and preserves query paramete
   const body = JSON.parse(res.body);
   assert.equal(body.ok, true);
   assert.equal(body.authRequired, true);
+  assert.equal(body.aiAvailable, false);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  assert.match(res.headers['content-security-policy'], /default-src 'self'/);
 });
 
 test('unknown API paths fail closed with 404', async () => {
@@ -62,4 +66,14 @@ test('mutating requests without a same-origin Origin header are rejected', async
   const res = responseRecorder();
   await handler(req, res);
   assert.equal(res.status, 403);
+});
+
+test('public Vercel startup refuses to run without Supabase authentication settings', () => {
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', "await import('./server.mjs')"], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+    env: { ...process.env, VERCEL: '1', SUPABASE_URL: '', SUPABASE_ANON_KEY: '', VEXUSN_SESSION_SECRET: '' }
+  });
+  assert.notEqual(child.status, 0);
+  assert.match(child.stderr, /Refusing public startup/);
 });
