@@ -15,7 +15,14 @@
 <p class="store-disclaimer">Product availability and details are provided by the seller. Checkout is not enabled in this preview.</p>
 </section>
 </main>
-<dialog class="cart-dialog" id="cart-dialog" aria-labelledby="cart-title"><div class="cart-heading"><div><p class="eyebrow">YOUR SELECTION</p><h2 id="cart-title">Shopping cart</h2></div><button class="cart-close" id="cart-close" type="button" aria-label="Close cart">×</button></div><div id="cart-items" class="cart-items"><p class="cart-empty">Your cart is empty.</p></div><div class="cart-summary"><span>Subtotal</span><strong id="cart-subtotal">KES 0.00</strong></div><p class="cart-notice">Checkout is being prepared. No payment will be collected in this preview.</p></dialog>
+<dialog class="cart-dialog" id="cart-dialog" aria-labelledby="cart-title"><div class="cart-heading"><div><p class="eyebrow">YOUR SELECTION</p><h2 id="cart-title">Shopping cart</h2></div><button class="cart-close" id="cart-close" type="button" aria-label="Close cart">×</button></div><div id="cart-items" class="cart-items"><p class="cart-empty">Your cart is empty.</p></div><div class="cart-summary"><span>Subtotal</span><strong id="cart-subtotal">KES 0.00</strong></div><form id="checkout-form" class="checkout-form">
+<label for="checkout-name">Your name</label>
+<input id="checkout-name" name="buyerLabel" maxlength="100" autocomplete="name" required>
+<label for="checkout-contact">Phone number or email</label>
+<input id="checkout-contact" name="buyerContact" maxlength="160" autocomplete="email" required>
+<button id="checkout-submit" class="checkout-submit" type="submit">Send order request</button>
+<p id="checkout-status" class="checkout-status" role="status" aria-live="polite">The seller will contact you to confirm availability and next steps. No payment is collected here.</p>
+</form></dialog>
 <footer class="store-footer">A VEXUSN storefront · <a href="/">Build with VEXUSN</a></footer>
 <script src="/store.js" defer></script>
 </body></html>
