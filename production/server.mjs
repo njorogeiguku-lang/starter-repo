@@ -720,7 +720,7 @@ const server = createServer(async (req, res) => {
       const billingAddress = isEmail
         ? { email_address: buyerContact, country_code: 'KE' }
         : { phone_number: buyerContact, country_code: 'KE' };
-      if (!isEmail && !/^\\+?[0-9 ()-]{7,32}$/.test(buyerContact)) return json(res, 400, { error: 'Enter a valid phone number or email address for payment.' });
+      if (!isEmail && !/^\+?[0-9 ()-]{7,32}$/.test(buyerContact)) return json(res, 400, { error: 'Enter a valid phone number or email address for payment.' });
       try {
         const stores = await supabaseAdminRest(`storefronts?select=workspace_id&slug=eq.${encodeURIComponent(storeSlug)}&is_active=eq.true&limit=1`);
         const store = stores.ok && Array.isArray(stores.data) ? stores.data[0] : null;
