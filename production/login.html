@@ -3,38 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#090a0d">
-  <title>Sign in · VEXUSN</title>
+  <meta name="theme-color" content="#07091a">
+  <meta name="description" content="Sign in to your VEXUSN AI workspace. Build, automate and grow with AI.">
+  <title>Sign in · VEXUSN AI</title>
   <link rel="stylesheet" href="/login.css">
 </head>
 <body>
   <main class="auth-shell">
-    <a class="brand" href="/" aria-label="VEXUSN"><span class="brand-mark">✳</span> vexusn<span class="brand-ai">AI</span></a>
-    <section class="auth-card" aria-labelledby="auth-heading">
-      <p class="eyebrow">AGENCY WORK, IN FLOW</p>
-      <h1 id="auth-heading">Welcome back.</h1>
-      <p id="auth-intro" class="intro">Sign in to your secure workspace.</p>
-      <form id="auth-form" novalidate>
-        <div class="field" id="workspace-field" hidden>
-          <label for="workspace-name">Workspace name</label>
-          <input id="workspace-name" name="workspaceName" autocomplete="organization" maxlength="80" placeholder="Your agency">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="VEXUSN AI home"><span class="brand-mark">✳</span><span>vexusn<span class="brand-ai">AI</span></span></a>
+      <span class="top-note">THE ALL-IN-ONE AI WORKSPACE</span>
+    </header>
+    <div class="auth-layout">
+      <section class="auth-card" aria-labelledby="auth-heading">
+        <p class="eyebrow">YOUR WORKSPACE, IN FLOW</p>
+        <h1 id="auth-heading">Welcome back.</h1>
+        <p id="auth-intro" class="intro">Sign in to pick up where your ideas left off.</p>
+        <form id="auth-form" novalidate>
+          <div class="field" id="email-field">
+            <label for="email">Email address</label>
+            <input id="email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
+          </div>
+          <div class="field" id="password-field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="1024" placeholder="Enter your password">
+          </div>
+          <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
+          <button id="submit-auth" class="primary-button" type="submit">Sign in</button>
+        </form>
+        <button id="forgot-password" class="text-button" type="button">Forgot password?</button>
+        <div class="auth-divider"><span>SECURE WORKSPACE ACCESS</span></div>
+        <p class="switch-copy" id="switch-copy">New to VEXUSN? <a href="/signup" id="signup-link">Create an account <span aria-hidden="true">→</span></a></p>
+        <button id="toggle-mode" class="secondary-button" type="button" hidden>I already have an account</button>
+        <p class="auth-footnote">Your workspace is private. Only use client information your organization has approved for this service.</p>
+      </section>
+      <aside class="product-panel" aria-label="VEXUSN workspace features">
+        <div class="orbit-mark"><span>✳</span></div>
+        <p class="panel-kicker">ONE WORKSPACE. MORE MOMENTUM.</p>
+        <h2>Turn ideas into work that moves.</h2>
+        <p class="panel-copy">Create, launch and manage your work with AI tools built to keep your business moving.</p>
+        <div class="feature-grid">
+          <div class="feature-tile"><span class="tile-icon">✦</span><strong>AI Builder</strong><small>Turn a prompt into a project</small></div>
+          <div class="feature-tile"><span class="tile-icon">↗</span><strong>Campaign Studio</strong><small>Plan and create promotions</small></div>
+          <div class="feature-tile"><span class="tile-icon">◇</span><strong>Affiliate Workspace</strong><small>Organize growth opportunities</small></div>
+          <div class="feature-tile"><span class="tile-icon">▤</span><strong>Projects &amp; drafts</strong><small>Keep your work together</small></div>
         </div>
-        <div class="field" id="email-field">
-          <label for="email">Work email</label>
-          <input id="email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@agency.com">
-        </div>
-        <div class="field" id="password-field">
-          <label for="password">Password</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="1024" placeholder="At least 12 characters">
-        </div>
-        <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
-        <button id="submit-auth" class="primary-button" type="submit">Sign in</button>
-      </form>
-      <button id="forgot-password" class="text-button" type="button">Forgot password?</button>
-      <div class="auth-divider"><span>NEW TO FLOWFORGE?</span></div>
-      <button id="toggle-mode" class="secondary-button" type="button">Create an account</button>
-    </section>
-    <p class="auth-footnote">Drafts are saved to your private workspace. Only use client information your organization has approved for this service.</p>
+        <div class="panel-footer"><span>◈</span> Built for secure, focused work</div>
+      </aside>
+    </div>
+    <footer class="page-footer">VEXUSN AI <span>·</span> BUILD&nbsp; • &nbsp;AUTOMATE&nbsp; • &nbsp;GROW</footer>
   </main>
   <script src="/login.js" defer></script>
 </body>
