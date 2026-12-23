@@ -60,3 +60,46 @@
 
 .studio-result-actions{display:flex;gap:8px;align-items:center}.studio-result-actions .primary-button{padding:9px 12px}
 @media(max-width:520px){.studio-result-actions{flex-direction:column;align-items:stretch}.studio-result-actions button{width:100%}}
+
+
+/* VEXUSN electric-blue identity */
+:root{
+  --purple:#168cff;
+  --soft:#e8f4ff;
+}
+.brand-mark{background:linear-gradient(140deg,#35b6ff,#0875ed);box-shadow:0 5px 18px #168cff55}
+.brand-ai,.eyebrow,.text-link,.workflow-cta,.studio-output a{color:#168cff}
+.nav-item.active{background:#e8f4ff;color:#0875ed}
+.nav-count{background:#d9edff;color:#0875ed}
+.primary-button,.hero-button{background:linear-gradient(135deg,#168cff,#0875ed);box-shadow:0 6px 18px #168cff35}
+.primary-button:hover,.hero-button:hover{background:linear-gradient(135deg,#35b6ff,#0875ed)}
+.hero{background:linear-gradient(112deg,#eaf6ff 0%,#dcedff 58%,#f1f8ff 100%)}
+.hero h2 em{color:#0875ed}
+.art-core{background:linear-gradient(145deg,#35b6ff,#0875ed);box-shadow:0 14px 30px #168cff55}
+.orbit{border-color:#8dcaff}
+.studio-mode.active{background:#e8f4ff;border-color:#8dcaff;color:#0875ed}
+.studio-status{background:#e8f4ff;color:#0875ed}
+.prompt-starter span{color:#168cff}
+.prompt-starter:hover,.template-card:hover{border-color:#8dcaff}
+.studio-main:focus-within,.studio-result:focus-within{border-color:#8dcaff;box-shadow:0 0 0 3px #168cff16}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #168cff;outline-offset:2px}
+[data-theme="dark"]{
+  --purple:#35b6ff;
+  --soft:#102c46;
+}
+[data-theme="dark"] .brand-ai,[data-theme="dark"] .eyebrow,
+[data-theme="dark"] .text-link,[data-theme="dark"] .workflow-cta{color:#55bcff}
+[data-theme="dark"] .nav-item.active{background:#102f4c;color:#74c9ff}
+[data-theme="dark"] .nav-count{background:#173d5d;color:#8bd2ff}
+[data-theme="dark"] .hero{background:linear-gradient(112deg,#102b43,#123b60 58%,#10283e)}
+[data-theme="dark"] .hero h2{color:#f1f8ff}
+[data-theme="dark"] .hero h2 em{color:#55bcff}
+[data-theme="dark"] .hero-copy>p{color:#b3cce0}
+[data-theme="dark"] .orbit{border-color:#24618e}
+[data-theme="dark"] .studio-mode.active{background:#123b5c;border-color:#287db5;color:#8bd2ff}
+[data-theme="dark"] .studio-status{background:#123b5c;color:#8bd2ff}
+[data-theme="dark"] .prompt-starter span{color:#55bcff}
+[data-theme="dark"] .prompt-starter:hover{border-color:#287db5}
+@media(prefers-reduced-motion:no-preference){
+  .brand-mark,.primary-button,.hero-button,.template-card{transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+}
