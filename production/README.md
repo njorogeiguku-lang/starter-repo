@@ -8,14 +8,14 @@ This folder is the hosted version of VEXUSN. It adds individual email accounts, 
 
 Create a Supabase project in the region appropriate for your users and contractual requirements. This app is not validated for HIPAA, GDPR, or other regulated data.
 
-1. In **SQL Editor**, run both migrations in order: `supabase/migrations/202610300001_initial_production.sql`, then `supabase/migrations/202610300002_billing_trial.sql`.
+1. In **SQL Editor**, apply migrations in numeric order: `202610300001_initial_production.sql`, `202610300002_billing_trial.sql`, `202610300003_bank_payments.sql`, then `202612230004_remove_legacy_payment_provider.sql`.
 2. In **Authentication → URL Configuration**, set the site URL to the Render service URL after the first deploy. Add `https://YOUR-SERVICE.onrender.com/auth/callback` and `https://YOUR-SERVICE.onrender.com/auth/reset` to allowed redirect URLs. For local development, add the matching `http://127.0.0.1:4174/...` URLs.
 3. Enable email confirmation and configure a production SMTP provider. In **Authentication → Email Templates**, set the confirmation link to send its one-time token hash back to this server: update the **Confirm signup** template link to `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email`. Update the **Reset password** template link to `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`. These routes verify the one-time code server-side and then set the encrypted HttpOnly session. The redirect target is supplied by VEXUSN for each flow (`/auth/callback` for confirmation and `/auth/reset` for recovery).
-4. Copy the project URL, the public/publishable (anon) key, and the service-role key. The service-role key must be entered only in Render's private environment settings; never use it in browser code or commit it.
+4. Copy the project URL and the public/publishable (anon) key. The service-role key is not currently required by this app and should not be added to Render.
 
 ### 2. GitHub and Render
 
-PayPal and the previous payment provider are not configured. VEXUSN is moving to Pesapal; do not add payment credentials until the sandbox flow is implemented and verified. The billing page currently displays a no-payment status and does not accept checkout requests.
+The previous payment provider has been removed. VEXUSN is moving to Pesapal; do not add payment credentials until the sandbox flow is implemented and verified. The billing page currently displays a no-payment status and does not accept checkout requests.
 
 Push this production app and the root `render.yaml` to a private GitHub repository. Do not commit `.env.local` or any provider credentials. The Render Blueprint points its service root at `production/` and selects the paid `starter` instance so the service does not use the free sleep behavior. Review the current price and approve billing in your Render account before deploying.
 
@@ -24,8 +24,6 @@ In Render, create a Blueprint from the repository. Enter these environment value
 - `SUPABASE_URL`: project URL from Supabase.
 - `SUPABASE_ANON_KEY`: project public/anon key.
 - `OPENAI_API_KEY`: set only in Render's secret settings. AI requests are sent from this server; API usage may incur separate charges.
-- `PREVIOUS_PAYMENT_PROVIDER_PLAN_CODE_SOLO`, `PREVIOUS_PAYMENT_PROVIDER_PLAN_CODE_STUDIO`, `PREVIOUS_PAYMENT_PROVIDER_PLAN_CODE_AGENCY`: monthly plan codes for the three tiers.
-- `BILLING_REQUIRED`: currently disabled until Pesapal sandbox verification is complete.
 - `VEXUSN_SESSION_SECRET`: Render generates this value from the Blueprint.
 - `NODE_ENV`, `HOST`, and `OPENAI_MODEL` are provided by `render.yaml`.
 
@@ -35,5 +33,5 @@ The configured model is `gpt-6-astra` by default. It can be changed using Render
 
 ### 3. Payment provider transition
 
-the previous payment provider has been removed from the application code, billing page, and Render environment blueprint. VEXUSN is preparing a Pesapal sandbox integration. Checkout is disabled: the app does not create payment orders, redirect customers to a provider, or accept payment notifications until the sandbox lifecycle is implemented and verified. Planned test coverage includes order creation, callback validation, server-to-server status verification, duplicate notification handling, amount/currency matching, entitlement updates, and failed-payment recovery. M-Pesa and card methods will only be offered if the merchant account and Pesapal configuration support them.
+The previous payment provider has been removed from the application code, billing page, and Render environment blueprint. VEXUSN is preparing a Pesapal sandbox integration. Checkout is disabled: the app does not create payment orders, redirect customers to a provider, or accept payment notifications until the sandbox lifecycle is implemented and verified. Planned test coverage includes order creation, callback validation, server-to-server status verification, duplicate notification handling, amount/currency matching, entitlement updates, and failed-payment recovery. M-Pesa and card methods will only be offered if the merchant account and Pesapal configuration support them.
 
