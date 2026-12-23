@@ -173,13 +173,84 @@ async function sendAssistantMessage(value) {
     note.textContent = error.message || 'The assistant is unavailable right now.';
   } finally { assistantBusy = false; button.disabled = false; input.disabled = false; input.focus(); }
 }
-function navigate(view) { document.querySelectorAll('.page-content').forEach(el=>el.classList.add('hidden')); document.getElementById(`${view}-view`).classList.remove('hidden'); document.getElementById('crumb').textContent={overview:'Overview',documents:'Documents',workflows:'Workflows',assistant:'AI Assistant'}[view]; document.querySelectorAll('.nav-item').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view)); if(view==='documents')renderDocuments(); if(view==='workflows')renderWorkflows(); if(view==='assistant')renderAssistant(); window.scrollTo(0,0); }
+async function loadStore() {
+  const feedback=document.getElementById('store-feedback'), list=document.getElementById('store-products');
+  try {
+    const [storeResponse,productsResponse]=await Promise.all([
+      fetch('/api/storefront',{credentials:'same-origin'}),
+      fetch('/api/products',{credentials:'same-origin'})
+    ]);
+    const storeData=await storeResponse.json().catch(()=>({})), productsData=await productsResponse.json().catch(()=>({}));
+    if(!storeResponse.ok)throw new Error(storeData.error||'Could not load storefront settings.');
+    if(!productsResponse.ok)throw new Error(productsData.error||'Could not load products.');
+    const store=storeData.storefront;
+    document.getElementById('store-name').value=store?.display_name||'';
+    document.getElementById('store-slug').value=store?.slug||'';
+    document.getElementById('store-description').value=store?.description||'';
+    document.getElementById('store-logo').value=store?.logo_url||'';
+    document.getElementById('store-active').checked=Boolean(store?.is_active);
+    renderStoreProducts(productsData.products||[]);
+    if(feedback)feedback.textContent='';
+  } catch(error) {
+    if(feedback)feedback.textContent=error.message||'Store settings could not be loaded.';
+    list.innerHTML='<div class="empty-state">Your store could not be loaded. Check your connection and try again.</div>';
+    document.getElementById('store-product-count').textContent='Unavailable';
+  }
+}
+function renderStoreProducts(products) {
+  const host=document.getElementById('store-products');
+  document.getElementById('store-product-count').textContent=`${products.length} product(s) in your catalogue`;
+  host.innerHTML=products.length?products.map(product=>`<article class="store-product-row"><div class="store-product-info"><strong>${escapeHtml(product.name)}</strong><small>/${escapeHtml(product.slug)} · ${escapeHtml(product.currency)} ${(Number(product.price_minor)/100).toLocaleString()}</small></div><span class="store-product-status ${product.is_published?'published':''}">${product.is_published?'Published':'Draft'}</span><button class="secondary-button" data-product-publish="${escapeHtml(product.id)}" data-published="${product.is_published?'true':'false'}">${product.is_published?'Unpublish':'Publish'}</button><button class="secondary-button" data-product-delete="${escapeHtml(product.id)}">Delete</button></article>`).join(''):'<div class="empty-state"><span>▣</span><strong>No products yet.</strong><br>Add your first product using the form above.</div>';
+  host.querySelectorAll('[data-product-publish]').forEach(button=>button.onclick=async()=>{
+    button.disabled=true;
+    try{const response=await fetch('/api/products/'+encodeURIComponent(button.dataset.productPublish),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({isPublished:button.dataset.published!=='true'})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update product.');await loadStore();}
+    catch(error){notify(error.message||'Could not update product.');button.disabled=false;}
+  });
+  host.querySelectorAll('[data-product-delete]').forEach(button=>button.onclick=async()=>{
+    if(!confirm('Delete this product from your catalogue?'))return;
+    button.disabled=true;
+    try{const response=await fetch('/api/products/'+encodeURIComponent(button.dataset.productDelete),{method:'DELETE',credentials:'same-origin'});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not delete product.');await loadStore();}
+    catch(error){notify(error.message||'Could not delete product.');button.disabled=false;}
+  });
+}
+async function saveStoreSettings(event) {
+  event.preventDefault();
+  const button=event.currentTarget.querySelector('button[type="submit"]'), feedback=document.getElementById('store-feedback');
+  button.disabled=true;feedback.textContent='Saving storefront…';
+  try{
+    const response=await fetch('/api/storefront',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayName:document.getElementById('store-name').value,slug:document.getElementById('store-slug').value,description:document.getElementById('store-description').value,logoUrl:document.getElementById('store-logo').value,isActive:document.getElementById('store-active').checked})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save storefront.');
+    feedback.textContent='Storefront settings saved.';
+  }catch(error){feedback.textContent=error.message||'Could not save storefront.';}
+  finally{button.disabled=false;}
+}
+async function createStoreProduct(event) {
+  event.preventDefault();
+  const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('product-feedback');
+  const price=Number(document.getElementById('product-price').value),stockValue=document.getElementById('product-stock').value,image=document.getElementById('product-image').value.trim();
+  if(!Number.isFinite(price)||price<=0){feedback.textContent='Enter a valid price.';return;}
+  button.disabled=true;feedback.textContent='Adding product…';
+  try{
+    const response=await fetch('/api/products',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('product-name').value,slug:document.getElementById('product-slug').value,description:document.getElementById('product-description').value,priceMinor:Math.round(price*100),currency:'KES',inventoryCount:stockValue===''?null:Number(stockValue),imageUrls:image?[image]:[],isPublished:false})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not add product.');
+    form.reset();feedback.textContent='Product added as a draft.';await loadStore();
+  }catch(error){feedback.textContent=error.message||'Could not add product.';}
+  finally{button.disabled=false;}
+}
+function navigate(view) { document.querySelectorAll('.page-content').forEach(el=>el.classList.add('hidden')); document.getElementById(`${view}-view`).classList.remove('hidden'); document.getElementById('crumb').textContent={overview:'Overview',documents:'Documents',workflows:'Workflows',assistant:'AI Assistant',store:'Store'}[view]; document.querySelectorAll('.nav-item').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view)); if(view==='documents')renderDocuments(); if(view==='workflows')renderWorkflows(); if(view==='assistant')renderAssistant(); if(view==='store')loadStore(); window.scrollTo(0,0); }
 function roadmap() { showModal(`<div class="eyebrow">THE ROADMAP</div><h2>Built for agency work.</h2><p class="modal-lead">What works in this local MVP, and what still needs a production integration.</p><div class="integration-list"><div class="integration-row"><span class="integration-icon">✦</span><div><strong>Proposal, brief, and kickoff pack</strong><small>Working now · generated from one client intake</small></div><span class="coming">READY</span></div><div class="integration-row"><span class="integration-icon">◎</span><div><strong>OpenAI-assisted writing</strong><small>Available when this app runs with its local server and API access</small></div><span class="coming">CLOUD WORKSPACE</span></div><div class="integration-row"><span class="integration-icon">↗</span><div><strong>Calendar, project tools, and team invitations</strong><small>OAuth connections and shared team roles are planned next.</small></div><span class="coming">NEXT</span></div><div class="integration-row"><span class="integration-icon">◇</span><div><strong>Billing, enterprise SSO, and compliance validation</strong><small>Require provider setup, operational controls, and independent review.</small></div><span class="coming">SETUP</span></div></div><div class="modal-actions"><button class="primary-button" id="roadmap-close">Got it</button></div>`); document.getElementById('roadmap-close').onclick=closeModal; }
 
 document.getElementById('assistant-form').addEventListener('submit',event=>{event.preventDefault();const input=document.getElementById('assistant-input');sendAssistantMessage(input.value);});
 document.getElementById('assistant-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('assistant-form').requestSubmit();}});
 document.getElementById('clear-chat').onclick=()=>{if(!assistantMessages.length)return;if(!confirm('Clear this browser’s assistant conversation?'))return;assistantMessages=[];saveAssistantHistory();renderAssistant();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet.';};
 document.querySelectorAll('.nav-item').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.view));
+document.getElementById('store-settings-form').addEventListener('submit',saveStoreSettings);
+document.getElementById('product-create-form').addEventListener('submit',createStoreProduct);
+document.getElementById('refresh-products').onclick=loadStore;
+document.getElementById('product-name').addEventListener('input',event=>{const slug=document.getElementById('product-slug');if(!slug.dataset.edited)slug.value=event.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});
+document.getElementById('product-slug').addEventListener('input',event=>{event.target.dataset.edited='true';});
+document.getElementById('store-name').addEventListener('input',event=>{const slug=document.getElementById('store-slug');if(!slug.dataset.edited)slug.value=event.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});
+document.getElementById('store-slug').addEventListener('input',event=>{event.target.dataset.edited='true';});
 document.getElementById('new-document').onclick=()=>openIntake(); document.getElementById('new-document-list').onclick=()=>openIntake();
 document.getElementById('start-workflow').onclick=()=>openIntake();
 document.getElementById('explore-templates').onclick=()=>document.getElementById('template-grid').scrollIntoView({behavior:'smooth'});
