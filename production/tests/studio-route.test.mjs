@@ -25,7 +25,7 @@ before(async()=>{
 });
 after(async()=>{if(child&&!child.killed){child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));}});
 test('public AI workspace page and assets are served without requiring an account',async()=>{
-  const page=await fetch(baseUrl+'/studio');assert.equal(page.status,200);assert.match(page.headers.get('content-type')||'','text/html');
+  const page=await fetch(baseUrl+'/studio');assert.equal(page.status,200);assert.match(page.headers.get('content-type')||'',/text\\/html/);
   const html=await page.text();assert.match(html,/Turn ideas into/);assert.match(html,/AI Workspace/);
   const js=await fetch(baseUrl+'/studio.js');assert.equal(js.status,200);assert.match(await js.text(),/localDraft/);
   const css=await fetch(baseUrl+'/studio.css');assert.equal(css.status,200);assert.match(await css.text(),/vx-studio-grid/);
