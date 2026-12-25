@@ -3,6 +3,7 @@ const templates = [
   { id: 'brief', name: 'Project brief', desc: 'Align your team around the client’s goals.', icon: '▤', cls: 'ic-blue', type: 'Project setup' },
   { id: 'kickoff', name: 'Kickoff checklist', desc: 'Make the handoff to delivery feel effortless.', icon: '✓', cls: 'ic-green', type: 'Client onboarding' }
 ];
+// Keep the historical storage keys so existing local drafts and preferences survive the VEXUSN rebrand.
 const key = 'flowforge-ai-state-v1', cloudUiKey = 'flowforge-ai-cloud-ui-v1';
 const steps = ['Intake captured', 'Proposal reviewed', 'Project brief shared', 'Kickoff ready'];
 let legacyState = loadState(), state = { ...legacyState, docs: [], workflows: [] }, editingId = null, toastTimer;
@@ -54,8 +55,26 @@ function dateLabel(value) { return new Date(value).toLocaleDateString(undefined,
 function notify(message) { const el = document.getElementById('toast'); el.textContent = message; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400); }
 async function refreshAiStatus() {
   const label=document.getElementById('ai-label'), dot=document.getElementById('ai-status');
-  try { const response=await fetch('/api/health'), health=await response.json(); aiAvailable=Boolean(response.ok&&health.aiAvailable); document.getElementById('sign-out').classList.toggle('hidden',!health.authRequired); label.textContent=aiAvailable?'AI DRAFTING CONFIGURED':'TEMPLATE DEMO · AI NOT CONFIGURED'; dot.style.background=aiAvailable?'#6bc39d':'#d8aa70'; }
-  catch { aiAvailable=false; label.textContent='TEMPLATE DEMO · START SERVER FOR AI'; dot.style.background='#d8aa70'; }
+  try {
+    const response=await fetch('/api/health'), health=await response.json();
+    const serverAiAvailable=Boolean(response.ok&&health.aiAvailable);
+    aiAvailable=serverAiAvailable&&(!health.authRequired||cloudEnabled);
+    const signInNeeded=serverAiAvailable&&Boolean(health.authRequired)&&!cloudEnabled;
+    document.getElementById('sign-out').classList.toggle('hidden',!cloudEnabled);
+    label.textContent=aiAvailable?'AI DRAFTING CONFIGURED':signInNeeded?'LOCAL DEMO · SIGN IN FOR AI':'TEMPLATE DEMO · AI NOT CONFIGURED';
+    dot.style.background=aiAvailable?'#6bc39d':'#d8aa70';
+  } catch {
+    aiAvailable=false;label.textContent='LOCAL DEMO · OFFLINE';dot.style.background='#d8aa70';
+  }
+  const assistantInput=document.getElementById('assistant-input'),assistantSend=document.getElementById('assistant-send');
+  if(assistantInput)assistantInput.disabled=false;
+  if(assistantSend)assistantSend.disabled=false;
+  const note=document.getElementById('assistant-config-note');
+  if(note)note.textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'Local demo assistant is available. No AI API calls are made; sign in to use private workspace features.';
+  const listingButton=document.querySelector('#agent-product-form button[type="submit"]');
+  if(listingButton)listingButton.disabled=!aiAvailable;
+  const listingFeedback=document.getElementById('agent-product-feedback');
+  if(!aiAvailable&&listingFeedback)listingFeedback.textContent='AI listing drafts are paused in this no-cost demo. Use the manual Add product form to create a draft.';
 }
 function showModal(content) { document.getElementById('modal-content').innerHTML = content; document.getElementById('modal').classList.remove('hidden'); }
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
@@ -156,30 +175,216 @@ function renderAssistant() {
   host.scrollTop = host.scrollHeight;
 }
 function saveAssistantHistory() { try { localStorage.setItem(assistantHistoryKey, JSON.stringify(assistantMessages.slice(-80))); } catch { notify('Conversation could not be saved in this browser.'); } }
-async function sendAssistantMessage(value) {
-  const content = String(value || '').trim(); if (!content || assistantBusy) return;
-  assistantMessages.push({ role: 'user', content }); assistantMessages = assistantMessages.slice(-80); saveAssistantHistory(); renderAssistant();
-  const input = document.getElementById('assistant-input'), button = document.getElementById('assistant-send');
-  assistantBusy = true; button.disabled = true; input.value = ''; input.disabled = true;
-  const note = document.getElementById('assistant-config-note'); note.textContent = 'VEXUSN is thinking…';
-  try {
-    const history = assistantMessages.slice(-40);
-    const response = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'The assistant could not respond. Try again.');
-    assistantMessages.push({ role: 'assistant', content: result.reply }); assistantMessages = assistantMessages.slice(-80); saveAssistantHistory(); renderAssistant();
-    note.textContent = 'Responses may be inaccurate. Review important information.';
-  } catch (error) {
-    note.textContent = error.message || 'The assistant is unavailable right now.';
-  } finally { assistantBusy = false; button.disabled = false; input.disabled = false; input.focus(); }
+function createLocalAssistantReply(prompt) {
+  const text=String(prompt||'').trim();
+  let outline;
+  if(/campaign|marketing|promotion|advert/i.test(text)){
+    outline=['1. Goal and audience — define one target customer and one measurable action.','2. Offer and message — state the customer problem, benefit and proof.','3. Channels — choose only the channels your team can maintain.','4. Content — prepare a short sequence of useful posts, email or landing-page copy.','5. Measurement — track qualified enquiries, conversion and cost before scaling.'];
+  }else if(/website|app|software|platform|build|project/i.test(text)){
+    outline=['1. User and problem — identify who needs this and what is difficult today.','2. First version — list the smallest set of features that solves the problem.','3. User journey — map discovery, onboarding, core task and completion.','4. Acceptance checks — define what must work before launch.','5. Validation — test with real users and prioritize observed problems.'];
+  }else if(/business|company|startup|revenue|customer/i.test(text)){
+    outline=['1. Customer — define the specific person or business with the problem.','2. Offer — describe the outcome and why customers would pay for it.','3. Delivery — specify the steps, people and tools required.','4. Sales — choose one repeatable way to reach qualified prospects.','5. Economics — track collected revenue, direct costs and customer retention.'];
+  }else{
+    outline=['1. Clarify the desired outcome and deadline.','2. Break the work into small, verifiable steps.','3. Identify missing information and assumptions.','4. Complete the safest next action first.','5. Review the result and decide what to improve.'];
+  }
+  return 'VEXUSN LOCAL DEMO\n\nYou asked: '+text+'\n\nA practical starting structure:\n'+outline.join('\n')+'\n\nNext: confirm the intended outcome, assign an owner and choose a review date.\n\nThis is a local template response, not an AI-generated answer. No paid API was called.';
 }
-function navigate(view) { document.querySelectorAll('.page-content').forEach(el=>el.classList.add('hidden')); document.getElementById(`${view}-view`).classList.remove('hidden'); document.getElementById('crumb').textContent={overview:'Overview',documents:'Documents',workflows:'Workflows',assistant:'AI Assistant'}[view]; document.querySelectorAll('.nav-item').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view)); if(view==='documents')renderDocuments(); if(view==='workflows')renderWorkflows(); if(view==='assistant')renderAssistant(); window.scrollTo(0,0); }
-function roadmap() { showModal(`<div class="eyebrow">THE ROADMAP</div><h2>Built for agency work.</h2><p class="modal-lead">What works in this local MVP, and what still needs a production integration.</p><div class="integration-list"><div class="integration-row"><span class="integration-icon">✦</span><div><strong>Proposal, brief, and kickoff pack</strong><small>Working now · generated from one client intake</small></div><span class="coming">READY</span></div><div class="integration-row"><span class="integration-icon">◎</span><div><strong>OpenAI-assisted writing</strong><small>Available when this app runs with its local server and API access</small></div><span class="coming">CLOUD WORKSPACE</span></div><div class="integration-row"><span class="integration-icon">↗</span><div><strong>Calendar, project tools, and team invitations</strong><small>OAuth connections and shared team roles are planned next.</small></div><span class="coming">NEXT</span></div><div class="integration-row"><span class="integration-icon">◇</span><div><strong>Billing, enterprise SSO, and compliance validation</strong><small>Require provider setup, operational controls, and independent review.</small></div><span class="coming">SETUP</span></div></div><div class="modal-actions"><button class="primary-button" id="roadmap-close">Got it</button></div>`); document.getElementById('roadmap-close').onclick=closeModal; }
+async function sendAssistantMessage(value) {
+  const content=String(value||'').trim();if(!content||assistantBusy)return;
+  assistantMessages.push({role:'user',content});assistantMessages=assistantMessages.slice(-80);saveAssistantHistory();renderAssistant();
+  const input=document.getElementById('assistant-input'),button=document.getElementById('assistant-send'),note=document.getElementById('assistant-config-note');
+  assistantBusy=true;button.disabled=true;input.value='';input.disabled=true;note.textContent=aiAvailable?'VEXUSN is thinking…':'Preparing a local demo response…';
+  try{
+    let reply;
+    if(aiAvailable){
+      const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:assistantMessages.slice(-40)})});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.error||'The assistant could not respond.');
+      reply=result.reply;
+    }else{
+      reply=createLocalAssistantReply(content);
+    }
+    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);saveAssistantHistory();renderAssistant();
+    note.textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'Local demo response. No AI API call was made.';
+  }catch(error){
+    const reply=createLocalAssistantReply(content);
+    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);saveAssistantHistory();renderAssistant();
+    note.textContent='AI service unavailable; returned a local template response instead.';
+  }finally{assistantBusy=false;button.disabled=false;input.disabled=false;input.focus();}
+}
+function addOrderItemRow(products=[]) {
+  const host=document.getElementById('order-items');
+  if(!host || host.children.length>=30)return;
+  const row=document.createElement('div');row.className='form-row order-item-row';
+  const productField=document.createElement('div');productField.className='field';
+  const label=document.createElement('label');label.textContent='Published product';
+  const select=document.createElement('select');select.className='order-product';select.required=true;
+  select.add(new Option(products.length?'Choose a published product':'Publish a product first',''));
+  for(const product of products.filter(item=>item.is_published))select.add(new Option(product.name+' · '+(product.currency||'KES')+' '+(Number(product.price_minor)/100).toFixed(2),product.id));
+  label.append(select);productField.append(label);
+  const quantityField=document.createElement('div');quantityField.className='field';
+  const quantityLabel=document.createElement('label');quantityLabel.textContent='Quantity';
+  const quantity=document.createElement('input');quantity.type='number';quantity.className='order-quantity';quantity.min='1';quantity.max='100';quantity.step='1';quantity.value='1';quantity.required=true;
+  quantityLabel.append(quantity);quantityField.append(quantityLabel);
+  const remove=document.createElement('button');remove.type='button';remove.className='secondary-button';remove.textContent='Remove item';remove.disabled=host.children.length===0;
+  remove.addEventListener('click',()=>{row.remove();const rows=[...host.children];rows.forEach(item=>{const button=item.querySelector('button');if(button)button.disabled=rows.length===1;});});
+  row.append(productField,quantityField,remove);host.append(row);
+  for(const item of host.children)item.querySelector('button').disabled=host.children.length===1;
+}
+async function loadStoreOrders(products=[]) {
+  const host=document.getElementById('store-orders');
+  const published=products.filter(product=>product.is_published);
+  const itemHost=document.getElementById('order-items');
+  if(itemHost && !itemHost.children.length)addOrderItemRow(published);
+  const addButton=document.getElementById('add-order-item');
+  if(addButton){addButton.disabled=published.length===0 || itemHost.children.length>=30;addButton.onclick=()=>{addOrderItemRow(published);addButton.disabled=itemHost.children.length>=30;};}
+  try{
+    const response=await fetch('/api/store-orders',{credentials:'same-origin'}),data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||'Could not load orders.');
+    if(!data.orders?.length){host.innerHTML='<div class="empty-state"><span>▤</span><strong>No orders yet.</strong><br>Create a pending order above.</div>';return;}
+    host.replaceChildren();
+    for(const order of data.orders){
+      const card=document.createElement('article');card.className='store-order-card';
+      const top=document.createElement('div');top.className='store-order-top';
+      const title=document.createElement('strong');title.textContent=order.order_number;
+      const status=document.createElement('span');status.className='store-product-status '+(['paid','accepted'].includes(order.status)?'published':'');status.textContent=order.status;
+      top.append(title,status);card.append(top);
+      const details=document.createElement('p');details.className='store-order-meta';details.textContent=(order.buyer_label||'Customer')+(order.buyer_contact?' · '+order.buyer_contact:'')+' · '+new Date(order.created_at).toLocaleString();card.append(details);
+      const list=document.createElement('ul');list.className='store-order-lines';
+      for(const line of order.items||[]){const li=document.createElement('li');li.textContent=line.product_name+' × '+line.quantity+' — '+moneyMinor(line.line_total_minor,order.currency);list.append(li);}
+      card.append(list);
+      const total=document.createElement('strong');total.className='store-order-total';total.textContent='Total: '+moneyMinor(order.total_minor,order.currency);card.append(total);
+      if(['pending','accepted'].includes(order.status)){
+        const actions=document.createElement('div');actions.className='store-order-actions';
+        const updateOrder=async(status,button)=>{button.disabled=true;try{const r=await fetch('/api/store-orders/'+encodeURIComponent(order.id),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not update order request.');await loadStoreOrders(products);}catch(error){notify(error.message);button.disabled=false;}};
+        if(order.status==='pending'){const accept=document.createElement('button');accept.type='button';accept.className='secondary-button';accept.textContent='Accept request';accept.addEventListener('click',()=>updateOrder('accepted',accept));actions.append(accept);}
+        const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary-button';cancel.textContent='Cancel request';cancel.addEventListener('click',()=>updateOrder('cancelled',cancel));actions.append(cancel);card.append(actions);
+      }
+      host.append(card);
+    }
+  }catch(error){host.textContent=error.message||'Orders could not be loaded.';}
+}
+function moneyMinor(minor,currency){try{return new Intl.NumberFormat(undefined,{style:'currency',currency}).format(Number(minor)/100);}catch{return currency+' '+(Number(minor)/100).toFixed(2);}}
+async function createManualOrder(event){
+ event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('order-feedback');
+ button.disabled=true;feedback.textContent='Creating pending order…';
+ try{
+  const rows=[...document.querySelectorAll('#order-items .order-item-row')];
+  const items=rows.map(row=>({productId:row.querySelector('.order-product').value,quantity:Number(row.querySelector('.order-quantity').value)}));
+  if(!items.length || items.some(item=>!item.productId || !Number.isSafeInteger(item.quantity) || item.quantity<1 || item.quantity>100))throw new Error('Choose a published product and a quantity from 1 to 100 for every item.');
+  if(new Set(items.map(item=>item.productId)).size!==items.length)throw new Error('Each product can appear only once. Adjust its quantity instead.');
+  const response=await fetch('/api/store-orders',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({buyerLabel:document.getElementById('order-buyer-name').value.trim(),buyerContact:document.getElementById('order-buyer-contact').value.trim(),items})});
+  const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not create order.');
+  feedback.textContent='Created '+result.order.order_number+' as a pending order. No payment was collected.';form.reset();document.getElementById('order-items').replaceChildren();await loadStore();
+ }catch(error){feedback.textContent=error.message||'Could not create order.';}
+ finally{button.disabled=false;}
+}
+async function loadStore() {
+  const feedback=document.getElementById('store-feedback'), list=document.getElementById('store-products');
+  try {
+    const [storeResponse,productsResponse]=await Promise.all([
+      fetch('/api/storefront',{credentials:'same-origin'}),
+      fetch('/api/products',{credentials:'same-origin'})
+    ]);
+    const storeData=await storeResponse.json().catch(()=>({})), productsData=await productsResponse.json().catch(()=>({}));
+    if(!storeResponse.ok)throw new Error(storeData.error||'Could not load storefront settings.');
+    if(!productsResponse.ok)throw new Error(productsData.error||'Could not load products.');
+    const store=storeData.storefront;
+    document.getElementById('store-name').value=store?.display_name||'';
+    document.getElementById('store-slug').value=store?.slug||'';
+    document.getElementById('store-description').value=store?.description||'';
+    document.getElementById('store-logo').value=store?.logo_url||'';
+    document.getElementById('store-active').checked=Boolean(store?.is_active);
+    renderStoreProducts(productsData.products||[]); await loadStoreOrders(productsData.products||[]);
+    if(feedback)feedback.textContent='';
+  } catch(error) {
+    if(feedback)feedback.textContent=error.message||'Store settings could not be loaded.';
+    list.innerHTML='<div class="empty-state">Your store could not be loaded. Check your connection and try again.</div>';
+    document.getElementById('store-product-count').textContent='Unavailable';
+  }
+}
+function renderStoreProducts(products) {
+  const host=document.getElementById('store-products');
+  const lowStock=products.filter(product=>Number.isInteger(product.inventory_count)&&product.inventory_count>0&&product.inventory_count<=5).length;
+  const outOfStock=products.filter(product=>product.inventory_count===0).length;
+  document.getElementById('store-product-count').textContent=`${products.length} product(s) · ${lowStock} low stock · ${outOfStock} out of stock`;
+  host.innerHTML=products.length?products.map(product=>`<article class="store-product-row"><div class="store-product-info"><strong>${escapeHtml(product.name)}</strong><small>/${escapeHtml(product.slug)} · ${escapeHtml(product.currency)} ${(Number(product.price_minor)/100).toLocaleString()}</small></div><span class="store-product-status ${product.is_published?'published':''}">${product.is_published?'Published':'Draft'}</span><div class="stock-editor"><label for="stock-${escapeHtml(product.id)}">Stock</label><input id="stock-${escapeHtml(product.id)}" data-product-stock-input="${escapeHtml(product.id)}" type="number" min="0" step="1" inputmode="numeric" value="${product.inventory_count===null?'':product.inventory_count}" placeholder="Unlimited" aria-label="Stock count for ${escapeHtml(product.name)}"><button class="secondary-button" data-product-stock-save="${escapeHtml(product.id)}">Save stock</button></div><button class="secondary-button" data-product-publish="${escapeHtml(product.id)}" data-published="${product.is_published?'true':'false'}">${product.is_published?'Unpublish':'Publish'}</button><button class="secondary-button" data-product-delete="${escapeHtml(product.id)}">Delete</button></article>`).join(''):'<div class="empty-state"><span>▣</span><strong>No products yet.</strong><br>Add your first product using the form above.</div>';
+  host.querySelectorAll('[data-product-stock-save]').forEach(button=>button.onclick=async()=>{
+    const input=host.querySelector(`[data-product-stock-input="${button.dataset.productStockSave}"]`);
+    const raw=input?.value.trim()??'';
+    const inventoryCount=raw===''?null:Number(raw);
+    if(inventoryCount!==null&&(!Number.isSafeInteger(inventoryCount)||inventoryCount<0)){notify('Enter a whole stock number of zero or more, or leave it blank for unlimited stock.');input?.focus();return;}
+    button.disabled=true;
+    try{const response=await fetch('/api/products/'+encodeURIComponent(button.dataset.productStockSave),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({inventoryCount})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update stock.');notify(inventoryCount===null?'Stock tracking disabled for this product.':'Stock updated.');await loadStore();}
+    catch(error){notify(error.message||'Could not update stock.');button.disabled=false;}
+  });
+  host.querySelectorAll('[data-product-publish]').forEach(button=>button.onclick=async()=>{
+    button.disabled=true;
+    try{const response=await fetch('/api/products/'+encodeURIComponent(button.dataset.productPublish),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({isPublished:button.dataset.published!=='true'})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update product.');await loadStore();}
+    catch(error){notify(error.message||'Could not update product.');button.disabled=false;}
+  });
+  host.querySelectorAll('[data-product-delete]').forEach(button=>button.onclick=async()=>{
+    if(!confirm('Delete this product from your catalogue?'))return;
+    button.disabled=true;
+    try{const response=await fetch('/api/products/'+encodeURIComponent(button.dataset.productDelete),{method:'DELETE',credentials:'same-origin'});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not delete product.');await loadStore();}
+    catch(error){notify(error.message||'Could not delete product.');button.disabled=false;}
+  });
+}
+async function saveStoreSettings(event) {
+  event.preventDefault();
+  const button=event.currentTarget.querySelector('button[type="submit"]'), feedback=document.getElementById('store-feedback');
+  button.disabled=true;feedback.textContent='Saving storefront…';
+  try{
+    const response=await fetch('/api/storefront',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayName:document.getElementById('store-name').value,slug:document.getElementById('store-slug').value,description:document.getElementById('store-description').value,logoUrl:document.getElementById('store-logo').value,isActive:document.getElementById('store-active').checked})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save storefront.');
+    feedback.textContent=(result.storefront?.is_active?'Public store: ':'Saved as a draft: ')+location.origin+'/s/'+(result.storefront?.slug||'');
+  }catch(error){feedback.textContent=error.message||'Could not save storefront.';}
+  finally{button.disabled=false;}
+}
+async function createProductWithAgent(event) {
+  event.preventDefault();
+  const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('agent-product-feedback');
+  const price=Number(document.getElementById('agent-product-price').value),stockValue=document.getElementById('agent-product-stock').value;
+  if(!aiAvailable){feedback.textContent='AI listing drafts are disabled in this no-cost preview. Use the manual Add product form instead.';return;}
+  button.disabled=true;feedback.textContent='The AI listing agent is drafting and saving your product…';
+  try{
+    const response=await fetch('/api/agents/product-listing',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:document.getElementById('agent-product-idea').value,price,inventoryCount:stockValue===''?null:Number(stockValue),imageUrl:document.getElementById('agent-product-image').value.trim()})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'The listing agent could not create this draft.');
+    form.reset();feedback.textContent='AI created and saved “'+(result.product?.name||'your product')+'” as a draft. Review it in your catalogue.';
+    await loadStore();
+  }catch(error){feedback.textContent=error.message||'The listing agent could not complete this task.';}
+  finally{button.disabled=false;}
+}
+async function createStoreProduct(event) {
+  event.preventDefault();
+  const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),feedback=document.getElementById('product-feedback');
+  const price=Number(document.getElementById('product-price').value),stockValue=document.getElementById('product-stock').value,image=document.getElementById('product-image').value.trim();
+  if(!Number.isFinite(price)||price<=0){feedback.textContent='Enter a valid price.';return;}
+  button.disabled=true;feedback.textContent='Adding product…';
+  try{
+    const response=await fetch('/api/products',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('product-name').value,slug:document.getElementById('product-slug').value,description:document.getElementById('product-description').value,priceMinor:Math.round(price*100),currency:'KES',inventoryCount:stockValue===''?null:Number(stockValue),imageUrls:image?[image]:[],isPublished:false})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not add product.');
+    form.reset();feedback.textContent='Product added as a draft.';await loadStore();
+  }catch(error){feedback.textContent=error.message||'Could not add product.';}
+  finally{button.disabled=false;}
+}
+function navigate(view) { document.querySelectorAll('.page-content').forEach(el=>el.classList.add('hidden')); document.getElementById(`${view}-view`).classList.remove('hidden'); document.getElementById('crumb').textContent={overview:'Overview',documents:'Documents',workflows:'Workflows',assistant:'AI Assistant',store:'Store'}[view]; document.querySelectorAll('.nav-item').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view)); if(view==='documents')renderDocuments(); if(view==='workflows')renderWorkflows(); if(view==='assistant')renderAssistant(); if(view==='store')loadStore(); window.scrollTo(0,0); }
+function roadmap() { showModal(`<div class="eyebrow">THE ROADMAP</div><h2>Built for agency work.</h2><p class="modal-lead">What works in this local MVP, and what still needs a production integration.</p><div class="integration-list"><div class="integration-row"><span class="integration-icon">✦</span><div><strong>Proposal, brief, and kickoff pack</strong><small>Working now · generated from one client intake</small></div><span class="coming">READY</span></div><div class="integration-row"><span class="integration-icon">◎</span><div><strong>OpenAI-assisted writing</strong><small>Optional; disabled in this no-cost preview until an API usage budget is approved</small></div><span class="coming">CLOUD WORKSPACE</span></div><div class="integration-row"><span class="integration-icon">↗</span><div><strong>Calendar, project tools, and team invitations</strong><small>OAuth connections and shared team roles are planned next.</small></div><span class="coming">NEXT</span></div><div class="integration-row"><span class="integration-icon">◇</span><div><strong>Image and video generation</strong><small>Not implemented in this text-first build. A media provider and approved usage budget are required before enabling it.</small></div><span class="coming">NOT ENABLED</span></div><div class="integration-row"><span class="integration-icon">◇</span><div><strong>Billing, enterprise SSO, and compliance validation</strong><small>Require provider setup, operational controls, and independent review.</small></div><span class="coming">SETUP</span></div></div><div class="modal-actions"><button class="primary-button" id="roadmap-close">Got it</button></div>`); document.getElementById('roadmap-close').onclick=closeModal; }
 
 document.getElementById('assistant-form').addEventListener('submit',event=>{event.preventDefault();const input=document.getElementById('assistant-input');sendAssistantMessage(input.value);});
 document.getElementById('assistant-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('assistant-form').requestSubmit();}});
-document.getElementById('clear-chat').onclick=()=>{if(!assistantMessages.length)return;if(!confirm('Clear this browser’s assistant conversation?'))return;assistantMessages=[];saveAssistantHistory();renderAssistant();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet.';};
+document.getElementById('clear-chat').onclick=()=>{if(!assistantMessages.length)return;if(!confirm('Clear this browser’s assistant conversation?'))return;assistantMessages=[];saveAssistantHistory();renderAssistant();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI chat is disabled in this no-cost preview. No AI API calls are made; template client packs remain available.';};
 document.querySelectorAll('.nav-item').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.view));
+document.getElementById('store-settings-form').addEventListener('submit',saveStoreSettings);
+document.getElementById('agent-product-form').addEventListener('submit',createProductWithAgent);
+document.getElementById('product-create-form').addEventListener('submit',createStoreProduct);
+document.getElementById('refresh-products').onclick=loadStore;
+document.getElementById('manual-order-form').addEventListener('submit',createManualOrder);
+document.getElementById('refresh-orders').onclick=loadStore;
+document.getElementById('product-name').addEventListener('input',event=>{const slug=document.getElementById('product-slug');if(!slug.dataset.edited)slug.value=event.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});
+document.getElementById('product-slug').addEventListener('input',event=>{event.target.dataset.edited='true';});
+document.getElementById('store-name').addEventListener('input',event=>{const slug=document.getElementById('store-slug');if(!slug.dataset.edited)slug.value=event.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');});
+document.getElementById('store-slug').addEventListener('input',event=>{event.target.dataset.edited='true';});
 document.getElementById('new-document').onclick=()=>openIntake(); document.getElementById('new-document-list').onclick=()=>openIntake();
 document.getElementById('start-workflow').onclick=()=>openIntake();
 document.getElementById('explore-templates').onclick=()=>document.getElementById('template-grid').scrollIntoView({behavior:'smooth'});
@@ -190,15 +395,15 @@ document.getElementById('billing-link').onclick=()=>location.assign('/billing');
 document.getElementById('theme-toggle').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=state.theme;document.getElementById('theme-toggle').textContent=state.theme==='dark'?'☀':'☾';saveState();};
 document.getElementById('share-app').onclick=()=>{
   const link=location.origin;
-  showModal(`<div class="eyebrow">SHARE FLOWFORGE</div><h2>Invite someone to FlowForge</h2><p class="modal-lead">Share this secure sign-in link. Each person creates their own account and private workspace.</p><div class="phone-url-list"><a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a></div><button class="secondary-button copy-invite" id="copy-app-link">Copy sign-in link</button><p class="phone-footnote">This link opens the hosted app. It does not grant access to your workspace documents.</p><div class="modal-actions"><button class="primary-button" id="share-close">Done</button></div>`);
-  document.getElementById('copy-app-link').onclick=async()=>{try{await navigator.clipboard.writeText(link);notify('FlowForge sign-in link copied.');}catch{notify('Select and copy the sign-in link above.');}};
+  showModal(`<div class="eyebrow">SHARE VEXUSN</div><h2>Invite someone to VEXUSN</h2><p class="modal-lead">Share this secure sign-in link. Each person creates their own account and private workspace.</p><div class="phone-url-list"><a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a></div><button class="secondary-button copy-invite" id="copy-app-link">Copy sign-in link</button><p class="phone-footnote">This link opens the hosted app. It does not grant access to your workspace documents.</p><div class="modal-actions"><button class="primary-button" id="share-close">Done</button></div>`);
+  document.getElementById('copy-app-link').onclick=async()=>{try{await navigator.clipboard.writeText(link);notify('VEXUSN sign-in link copied.');}catch{notify('Select and copy the sign-in link above.');}};
   document.getElementById('share-close').onclick=closeModal;
 };document.getElementById('sign-out').onclick=async()=>{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});window.location.assign('/login');};
 document.getElementById('document-search').addEventListener('input',renderDocuments); document.getElementById('document-filter').addEventListener('change',renderDocuments);
 document.getElementById('date-line').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}).toUpperCase();
 function offerLocalImport(localState){
   if(!cloudEnabled||state.docs.length||state.workflows.length||(!localState.docs?.length&&!localState.workflows?.length))return;
-  showModal(`<div class="eyebrow">LOCAL DRAFTS FOUND</div><h2>Import this device’s drafts?</h2><p class="modal-lead">${localState.docs.length} document(s) and ${localState.workflows.length} workflow(s) are saved in this browser. Importing uploads them to your private FlowForge workspace.</p><p class="phone-footnote">Only import if your organization approves storing this information in the hosted workspace. Your original browser copy remains available on this device.</p><div class="modal-actions"><button class="secondary-button" id="skip-local-import">Not now</button><button class="primary-button" id="import-local-drafts">Import drafts</button></div>`);
+  showModal(`<div class="eyebrow">LOCAL DRAFTS FOUND</div><h2>Import this device’s drafts?</h2><p class="modal-lead">${localState.docs.length} document(s) and ${localState.workflows.length} workflow(s) are saved in this browser. Importing uploads them to your private VEXUSN workspace.</p><p class="phone-footnote">Only import if your organization approves storing this information in the hosted workspace. Your original browser copy remains available on this device.</p><div class="modal-actions"><button class="secondary-button" id="skip-local-import">Not now</button><button class="primary-button" id="import-local-drafts">Import drafts</button></div>`);
   document.getElementById('skip-local-import').onclick=closeModal;
   document.getElementById('import-local-drafts').onclick=async()=>{state.docs=[...localState.docs];state.workflows=[...localState.workflows];const ok=await saveState();if(ok){renderDocuments();renderWorkflows();closeModal();notify('Drafts imported to your private workspace.');}else notify('Import did not finish. Please retry.');};
 }
@@ -206,11 +411,12 @@ async function initializeApp(){
   const shell=document.querySelector('.app-shell');
   const response=await fetch('/api/session',{credentials:'same-origin'});
   if(!response.ok)throw new Error('Could not check your sign-in. Refresh the page to try again.');
-  const session=await response.json();cloudEnabled=Boolean(session.authRequired);
+  const session=await response.json(),authRequired=Boolean(session.authRequired);
+  cloudEnabled=authRequired&&Boolean(session.authenticated);
   document.getElementById('share-app').classList.toggle('hidden',!cloudEnabled);
   document.getElementById('billing-link').classList.toggle('hidden',!cloudEnabled);
+  document.getElementById('sign-in-link').classList.toggle('hidden',!authRequired||cloudEnabled);
   if(cloudEnabled){
-    if(!session.authenticated){location.replace('/login');return;}
     const billingResponse=await fetch('/api/billing/status',{credentials:'same-origin'});
     const billing=await billingResponse.json().catch(()=>({}));
     if(billing.required&&!billing.entitled){location.replace('/billing');return;}
@@ -219,19 +425,27 @@ async function initializeApp(){
     document.getElementById('workspace-name').textContent=workspaceName;
     document.getElementById('account-label').textContent=session.user.email||'Private workspace';
     document.getElementById('account-name').textContent=session.user.email||'Your account';
-    document.getElementById('account-avatar').textContent=(session.user.email||'FF').slice(0,2).toUpperCase();
+    const accountInitials=(session.user.email||'VX').split('@')[0].replace(/[^a-z0-9]/gi,' ').trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0].toUpperCase()).join('')||'VX';
+    document.getElementById('account-avatar').textContent=accountInitials;
+    document.querySelector('.profile-avatar').textContent=accountInitials;
+    document.querySelector('.workspace-avatar').textContent=(workspaceName.trim()[0]||'W').toUpperCase();
     let cloudTheme='dark';try{cloudTheme=JSON.parse(localStorage.getItem(cloudUiKey)||'{}').theme||'dark';}catch{}
     const dataResponse=await fetch('/api/data',{credentials:'same-origin'});
     if(!dataResponse.ok)throw new Error('Could not load your private workspace. Check the database setup and refresh.');
     const data=await dataResponse.json();state={docs:data.documents||[],workflows:data.workflows||[],theme:['dark','light'].includes(cloudTheme)?cloudTheme:'dark'};
   }else{
     assistantMessages=loadAssistantHistory(assistantHistoryKey);
-    document.getElementById('account-label').textContent='Local demo';
-    document.getElementById('account-role').textContent='Local demo';
+    document.getElementById('workspace-name').textContent=authRequired?'VEXUSN demo':'Your workspace';
+    document.getElementById('account-label').textContent=authRequired?'Public demo · drafts stay on this device':'Local demo';
+    document.getElementById('account-name').textContent='Guest';
+    document.getElementById('account-role').textContent='Demo workspace';
+    document.querySelector('.workspace-avatar').textContent='V';
+    document.getElementById('account-avatar').textContent='VX';
+    document.querySelector('.profile-avatar').textContent='VX';
   }
   document.documentElement.dataset.theme=state.theme;
   document.getElementById('theme-toggle').textContent=state.theme==='dark'?'☀':'☾';
-  renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI is not configured on this server yet. Add OPENAI_API_KEY to the server environment.';shell.classList.add('ready');
+  renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();shell.classList.add('ready');
   if(cloudEnabled)offerLocalImport(legacyState);
 }
-initializeApp().catch(error=>{document.querySelector('.app-shell').classList.add('ready');notify(error.message||'Could not start FlowForge.');});
+initializeApp().catch(error=>{document.querySelector('.app-shell').classList.add('ready');notify(error.message||'Could not start VEXUSN.');});
