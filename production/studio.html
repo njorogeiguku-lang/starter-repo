@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090a0d">
+  <title>AI Workspace — VEXUSN</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/studio.css">
+</head>
+<body>
+  <main class="vx-studio">
+    <header class="vx-studio-top">
+      <a class="vx-studio-brand" href="/">✳ <span>vexusn</span><small>AI</small></a>
+      <nav aria-label="Workspace links">
+        <a href="/">Overview</a><a href="/campaigns">Campaigns</a><a href="/affiliates">Affiliates</a><a href="/billing">Billing</a>
+      </nav>
+      <a class="vx-back" href="/">← Workspace</a>
+    </header>
+    <section class="vx-studio-intro">
+      <p class="vx-eyebrow">ONE WORKSPACE · MANY CAPABILITIES</p>
+      <h1>Turn ideas into <span>work.</span></h1>
+      <p>Plan a project, prepare a campaign, design an affiliate programme or map an AI-assisted workflow. Create a draft, review it and decide what happens next.</p>
+      <div class="vx-status" id="vx-status" role="status">Checking available services…</div>
+    </section>
+    <section class="vx-studio-grid">
+      <aside class="vx-mode-panel">
+        <p class="vx-label">CHOOSE A WORKSPACE</p>
+        <button class="vx-mode active" data-mode="builder"><span>✦</span><span><b>Project Builder</b><small>Turn an idea into a build plan</small></span></button>
+        <button class="vx-mode" data-mode="campaign"><span>↗</span><span><b>Campaign Studio</b><small>Plan marketing and content</small></span></button>
+        <button class="vx-mode" data-mode="affiliate"><span>◇</span><span><b>Affiliate Studio</b><small>Design partner programmes</small></span></button>
+        <button class="vx-mode" data-mode="agents"><span>⚙</span><span><b>Automation Studio</b><small>Map workflows and approvals</small></span></button>
+        <div class="vx-saved-panel">
+          <p class="vx-label">SAVED ON THIS DEVICE</p>
+          <div id="vx-saved-list" class="vx-saved-list"><p class="vx-muted">Your saved drafts will appear here.</p></div>
+        </div>
+      </aside>
+      <div class="vx-work-area">
+        <section class="vx-card vx-prompt-card">
+          <div class="vx-card-head"><div><p class="vx-label">WORKSPACE BUILDER</p><h2 id="vx-mode-title">Project Builder</h2><p id="vx-mode-description">Describe the outcome you want. Start with a clear goal and the people it should help.</p></div><span class="vx-mark">✳</span></div>
+          <form id="vx-form">
+            <label for="vx-prompt">What should VEXUSN help you create?</label>
+            <textarea id="vx-prompt" maxlength="6000" required placeholder="Example: Plan a customer booking platform for a small service business. Include the main features, user journey and launch steps."></textarea>
+            <div class="vx-prompt-foot"><span>Keep sensitive information out of public demo drafts.</span><button id="vx-run" type="submit">Create draft <span>→</span></button></div>
+          </form>
+          <div class="vx-starters">
+            <button type="button" data-starter="Create a practical launch plan for a new business. Include customer problem, offer, product scope, pricing assumptions, launch tasks and success measures.">Business launch plan <span>↗</span></button>
+            <button type="button" data-starter="Prepare a 30-day marketing campaign. Include target audience, positioning, offer, content calendar, copy drafts and measurable KPIs.">30-day campaign <span>↗</span></button>
+            <button type="button" data-starter="Design a simple business workflow that reduces repetitive admin. Include triggers, steps, owners, approvals and failure handling.">Business workflow <span>↗</span></button>
+          </div>
+        </section>
+        <section class="vx-card vx-output-card">
+          <div class="vx-output-head"><div><p class="vx-label">YOUR WORK</p><h2>Draft workspace</h2><p id="vx-output-meta">Your draft will appear here.</p></div><div class="vx-output-actions"><button id="vx-copy" type="button" disabled>Copy</button><button id="vx-save" type="button" disabled>Save draft</button><button id="vx-export" type="button" disabled>Export</button></div></div>
+          <pre id="vx-output" aria-live="polite">Choose a workspace and describe what you want to accomplish.</pre>
+          <p class="vx-disclaimer">Drafts are suggestions, not completed external actions. Review all details before publishing, contacting customers, or spending money.</p>
+        </section>
+      </div>
+    </section>
+    <footer class="vx-studio-footer"><span>VEXUSN</span><span>Public drafts stay in this browser. Private cloud data remains protected by account access.</span><a href="/">Return to workspace →</a></footer>
+  </main>
+  <script src="/studio.js" defer></script>
+</body>
+</html>

@@ -31,7 +31,7 @@ const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css', 'studio.html', 'studio.js', 'studio.css']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
@@ -317,6 +317,7 @@ export async function handleRequest(req, res) {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !pesapalIpnPath && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
     if (req.method === 'GET' && /^\/s\/[a-z0-9][a-z0-9-]{2,47}$/i.test(path)) return sendFile(res, 'store.html');
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
+    if (req.method === 'GET' && path === '/studio') return sendFile(res, 'studio.html');
     if (req.method === 'GET' && path === '/campaigns') return sendFile(res, 'campaigns.html');
     if (req.method === 'GET' && path === '/affiliates') return sendFile(res, 'affiliates.html');
     if (req.method === 'GET' && ['/affiliates.js', '/affiliates.css'].includes(path)) return sendFile(res, path.slice(1));

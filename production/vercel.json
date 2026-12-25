@@ -21,6 +21,10 @@
       "destination": "/api/handler?__vexusn_path=/affiliates"
     },
     {
+      "source": "/studio",
+      "destination": "/api/handler?__vexusn_path=/studio"
+    },
+    {
       "source": "/login",
       "destination": "/api/handler?__vexusn_path=/login"
     },
