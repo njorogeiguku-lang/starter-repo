@@ -55,17 +55,26 @@ function dateLabel(value) { return new Date(value).toLocaleDateString(undefined,
 function notify(message) { const el = document.getElementById('toast'); el.textContent = message; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400); }
 async function refreshAiStatus() {
   const label=document.getElementById('ai-label'), dot=document.getElementById('ai-status');
-  try { const response=await fetch('/api/health'), health=await response.json(); aiAvailable=Boolean(response.ok&&health.aiAvailable); document.getElementById('sign-out').classList.toggle('hidden',!health.authRequired); label.textContent=aiAvailable?'AI DRAFTING CONFIGURED':'TEMPLATE DEMO · AI NOT CONFIGURED'; dot.style.background=aiAvailable?'#6bc39d':'#d8aa70'; }
-  catch { aiAvailable=false; label.textContent='TEMPLATE DEMO · AI NOT CONFIGURED'; dot.style.background='#d8aa70'; }
-  const assistantInput=document.getElementById('assistant-input'), assistantSend=document.getElementById('assistant-send');
-  if(assistantInput)assistantInput.disabled=!aiAvailable;
-  if(assistantSend)assistantSend.disabled=!aiAvailable;
+  try {
+    const response=await fetch('/api/health'), health=await response.json();
+    const serverAiAvailable=Boolean(response.ok&&health.aiAvailable);
+    aiAvailable=serverAiAvailable&&(!health.authRequired||cloudEnabled);
+    const signInNeeded=serverAiAvailable&&Boolean(health.authRequired)&&!cloudEnabled;
+    document.getElementById('sign-out').classList.toggle('hidden',!cloudEnabled);
+    label.textContent=aiAvailable?'AI DRAFTING CONFIGURED':signInNeeded?'LOCAL DEMO · SIGN IN FOR AI':'TEMPLATE DEMO · AI NOT CONFIGURED';
+    dot.style.background=aiAvailable?'#6bc39d':'#d8aa70';
+  } catch {
+    aiAvailable=false;label.textContent='LOCAL DEMO · OFFLINE';dot.style.background='#d8aa70';
+  }
+  const assistantInput=document.getElementById('assistant-input'),assistantSend=document.getElementById('assistant-send');
+  if(assistantInput)assistantInput.disabled=false;
+  if(assistantSend)assistantSend.disabled=false;
   const note=document.getElementById('assistant-config-note');
-  if(note)note.textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI chat is disabled in this no-cost preview. No AI API calls are made; template client packs remain available.';
+  if(note)note.textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'Local demo assistant is available. No AI API calls are made; sign in to use private workspace features.';
   const listingButton=document.querySelector('#agent-product-form button[type="submit"]');
   if(listingButton)listingButton.disabled=!aiAvailable;
   const listingFeedback=document.getElementById('agent-product-feedback');
-  if(!aiAvailable&&listingFeedback)listingFeedback.textContent='AI listing drafts are disabled in this no-cost preview. Use the manual Add product form to create a draft.';
+  if(!aiAvailable&&listingFeedback)listingFeedback.textContent='AI listing drafts are paused in this no-cost demo. Use the manual Add product form to create a draft.';
 }
 function showModal(content) { document.getElementById('modal-content').innerHTML = content; document.getElementById('modal').classList.remove('hidden'); }
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
@@ -166,22 +175,42 @@ function renderAssistant() {
   host.scrollTop = host.scrollHeight;
 }
 function saveAssistantHistory() { try { localStorage.setItem(assistantHistoryKey, JSON.stringify(assistantMessages.slice(-80))); } catch { notify('Conversation could not be saved in this browser.'); } }
+function createLocalAssistantReply(prompt) {
+  const text=String(prompt||'').trim();
+  let outline;
+  if(/campaign|marketing|promotion|advert/i.test(text)){
+    outline=['1. Goal and audience — define one target customer and one measurable action.','2. Offer and message — state the customer problem, benefit and proof.','3. Channels — choose only the channels your team can maintain.','4. Content — prepare a short sequence of useful posts, email or landing-page copy.','5. Measurement — track qualified enquiries, conversion and cost before scaling.'];
+  }else if(/website|app|software|platform|build|project/i.test(text)){
+    outline=['1. User and problem — identify who needs this and what is difficult today.','2. First version — list the smallest set of features that solves the problem.','3. User journey — map discovery, onboarding, core task and completion.','4. Acceptance checks — define what must work before launch.','5. Validation — test with real users and prioritize observed problems.'];
+  }else if(/business|company|startup|revenue|customer/i.test(text)){
+    outline=['1. Customer — define the specific person or business with the problem.','2. Offer — describe the outcome and why customers would pay for it.','3. Delivery — specify the steps, people and tools required.','4. Sales — choose one repeatable way to reach qualified prospects.','5. Economics — track collected revenue, direct costs and customer retention.'];
+  }else{
+    outline=['1. Clarify the desired outcome and deadline.','2. Break the work into small, verifiable steps.','3. Identify missing information and assumptions.','4. Complete the safest next action first.','5. Review the result and decide what to improve.'];
+  }
+  return 'VEXUSN LOCAL DEMO\n\nYou asked: '+text+'\n\nA practical starting structure:\n'+outline.join('\n')+'\n\nNext: confirm the intended outcome, assign an owner and choose a review date.\n\nThis is a local template response, not an AI-generated answer. No paid API was called.';
+}
 async function sendAssistantMessage(value) {
-  const content = String(value || '').trim(); if (!content || assistantBusy || !aiAvailable) return;
-  assistantMessages.push({ role: 'user', content }); assistantMessages = assistantMessages.slice(-80); saveAssistantHistory(); renderAssistant();
-  const input = document.getElementById('assistant-input'), button = document.getElementById('assistant-send');
-  assistantBusy = true; button.disabled = true; input.value = ''; input.disabled = true;
-  const note = document.getElementById('assistant-config-note'); note.textContent = 'VEXUSN is thinking…';
-  try {
-    const history = assistantMessages.slice(-40);
-    const response = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'The assistant could not respond. Try again.');
-    assistantMessages.push({ role: 'assistant', content: result.reply }); assistantMessages = assistantMessages.slice(-80); saveAssistantHistory(); renderAssistant();
-    note.textContent = 'Responses may be inaccurate. Review important information.';
-  } catch (error) {
-    note.textContent = error.message || 'The assistant is unavailable right now.';
-  } finally { assistantBusy = false; button.disabled = false; input.disabled = false; input.focus(); }
+  const content=String(value||'').trim();if(!content||assistantBusy)return;
+  assistantMessages.push({role:'user',content});assistantMessages=assistantMessages.slice(-80);saveAssistantHistory();renderAssistant();
+  const input=document.getElementById('assistant-input'),button=document.getElementById('assistant-send'),note=document.getElementById('assistant-config-note');
+  assistantBusy=true;button.disabled=true;input.value='';input.disabled=true;note.textContent=aiAvailable?'VEXUSN is thinking…':'Preparing a local demo response…';
+  try{
+    let reply;
+    if(aiAvailable){
+      const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:assistantMessages.slice(-40)})});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.error||'The assistant could not respond.');
+      reply=result.reply;
+    }else{
+      reply=createLocalAssistantReply(content);
+    }
+    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);saveAssistantHistory();renderAssistant();
+    note.textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'Local demo response. No AI API call was made.';
+  }catch(error){
+    const reply=createLocalAssistantReply(content);
+    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);saveAssistantHistory();renderAssistant();
+    note.textContent='AI service unavailable; returned a local template response instead.';
+  }finally{assistantBusy=false;button.disabled=false;input.disabled=false;input.focus();}
 }
 function addOrderItemRow(products=[]) {
   const host=document.getElementById('order-items');
@@ -382,11 +411,12 @@ async function initializeApp(){
   const shell=document.querySelector('.app-shell');
   const response=await fetch('/api/session',{credentials:'same-origin'});
   if(!response.ok)throw new Error('Could not check your sign-in. Refresh the page to try again.');
-  const session=await response.json();cloudEnabled=Boolean(session.authRequired);
+  const session=await response.json(),authRequired=Boolean(session.authRequired);
+  cloudEnabled=authRequired&&Boolean(session.authenticated);
   document.getElementById('share-app').classList.toggle('hidden',!cloudEnabled);
   document.getElementById('billing-link').classList.toggle('hidden',!cloudEnabled);
+  document.getElementById('sign-in-link').classList.toggle('hidden',!authRequired||cloudEnabled);
   if(cloudEnabled){
-    if(!session.authenticated){location.replace('/login');return;}
     const billingResponse=await fetch('/api/billing/status',{credentials:'same-origin'});
     const billing=await billingResponse.json().catch(()=>({}));
     if(billing.required&&!billing.entitled){location.replace('/billing');return;}
@@ -405,12 +435,17 @@ async function initializeApp(){
     const data=await dataResponse.json();state={docs:data.documents||[],workflows:data.workflows||[],theme:['dark','light'].includes(cloudTheme)?cloudTheme:'dark'};
   }else{
     assistantMessages=loadAssistantHistory(assistantHistoryKey);
-    document.getElementById('account-label').textContent='Local demo';
-    document.getElementById('account-role').textContent='Local demo';
+    document.getElementById('workspace-name').textContent=authRequired?'VEXUSN demo':'Your workspace';
+    document.getElementById('account-label').textContent=authRequired?'Public demo · drafts stay on this device':'Local demo';
+    document.getElementById('account-name').textContent='Guest';
+    document.getElementById('account-role').textContent='Demo workspace';
+    document.querySelector('.workspace-avatar').textContent='V';
+    document.getElementById('account-avatar').textContent='VX';
+    document.querySelector('.profile-avatar').textContent='VX';
   }
   document.documentElement.dataset.theme=state.theme;
   document.getElementById('theme-toggle').textContent=state.theme==='dark'?'☀':'☾';
-  renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI chat is disabled in this no-cost preview. No AI API calls are made; template client packs remain available.';shell.classList.add('ready');
+  renderTemplates();renderDocuments();renderWorkflows();await refreshAiStatus();shell.classList.add('ready');
   if(cloudEnabled)offerLocalImport(legacyState);
 }
 initializeApp().catch(error=>{document.querySelector('.app-shell').classList.add('ready');notify(error.message||'Could not start VEXUSN.');});
