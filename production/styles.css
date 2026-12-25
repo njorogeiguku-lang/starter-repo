@@ -164,3 +164,77 @@
   .assistant-shell{max-width:none}
   .assistant-messages{height:56vh;min-height:260px;padding:17px}
 }
+
+
+/* VEXUSN workplace blue identity. Studio has its own stylesheet and is intentionally unchanged. */
+:root{
+  --purple:#2563eb;
+  --soft:#eaf2ff;
+}
+.brand-mark{background:linear-gradient(140deg,#3b82f6,#1d4ed8);box-shadow:0 5px 12px #2563eb35}
+.brand-ai{color:#2563eb}
+.workspace-avatar{background:#e8f1ff;color:#1d4ed8}
+.nav-item.active{background:#eaf2ff;color:#1d4ed8}
+.nav-count{background:#dbeafe;color:#1d4ed8}
+.upgrade-card{background:linear-gradient(145deg,#edf4ff,#f8fbff);border-color:#dce9ff}
+.sparkle{color:#2563eb}
+.upgrade-btn{color:#1d4ed8}
+.primary-button,.hero-button{background:#2563eb;box-shadow:0 5px 12px #2563eb2e}
+.primary-button:hover,.hero-button:hover{background:#1d4ed8}
+.hero{background:linear-gradient(110deg,#eaf2ff,#e2edff 57%,#f2f7ff)}
+.eyebrow{color:#1d4ed8}
+.hero h2 em{color:#2563eb}
+.orbit{border-color:#b9d2fb}
+.art-core{background:linear-gradient(145deg,#60a5fa,#2563eb);box-shadow:0 14px 26px #2563eb40}
+.lavender{background:#eaf2ff;color:#1d4ed8}
+.text-link,.card-arrow,.workflow-cta{color:#2563eb}
+.template-card:hover{border-color:#c7dcff}
+.ic-purple{background:#eaf2ff;color:#2563eb}
+.recent-icon{background:#eaf2ff;color:#2563eb}
+.step.active .step-num{background:#eaf2ff;color:#1d4ed8}
+.progress-fill{background:linear-gradient(90deg,#2563eb,#60a5fa)}
+.future-card{background:#edf4ff;color:#2563eb}
+.option-card:hover{border-color:#93bafa;background:#f5f9ff}
+.field input:focus,.field textarea:focus{border-color:#60a5fa}
+.integration-icon{background:#eaf2ff;color:#2563eb}
+.coming{color:#1d4ed8;background:#eaf2ff}
+.assistant-mark{background:#eaf2ff;color:#2563eb}
+.ai-consent input,.store-publish input{accent-color:#2563eb}
+.store-publish input{accent-color:#2563eb}
+.phone-url-list a{color:#2563eb}
+.wizard-current{color:#2563eb}
+.ai-consent input{accent-color:#2563eb}
+.stock-editor input:focus-visible{outline-color:#3b82f6}
+.agent-card{border-color:#d7e6ff;background:linear-gradient(145deg,#f5f9ff,#edf4ff)}
+.agent-spark{background:#e2edff;color:#1d4ed8}
+
+/* Dark workplace: blue accents on the existing graphite surfaces. */
+[data-theme="dark"]{
+  --purple:#93c5fd;
+  --soft:#172b49;
+}
+[data-theme="dark"] .brand-mark{background:linear-gradient(145deg,#60a5fa,#2563eb);box-shadow:0 6px 18px #2563eb35}
+[data-theme="dark"] .brand-ai{color:#93c5fd}
+[data-theme="dark"] .workspace-avatar,[data-theme="dark"] .top-avatar{background:#172b49;color:#bfdbfe}
+[data-theme="dark"] .profile-avatar{background:#29243b;color:#c3b9ff}
+[data-theme="dark"] .nav-item.active{background:#172b49;color:#bfdbfe}
+[data-theme="dark"] .nav-count{background:#203b60;color:#dbeafe}
+[data-theme="dark"] .upgrade-card{background:linear-gradient(145deg,#15243a,#141b29);border-color:#263c5c}
+[data-theme="dark"] .upgrade-btn{background:#1c3454;color:#bfdbfe}
+[data-theme="dark"] .hero{background:radial-gradient(circle at 82% 45%,#1b3558 0,#151f30 38%,#141a25 76%);border-color:#29415f}
+[data-theme="dark"] .hero h2 em,[data-theme="dark"] .text-link{color:#93c5fd}
+[data-theme="dark"] .eyebrow{color:#93c5fd}
+[data-theme="dark"] .orbit{border-color:#31557f}
+[data-theme="dark"] .art-core{background:linear-gradient(145deg,#60a5fa,#2563eb)}
+[data-theme="dark"] .template-card:hover,[data-theme="dark"] .doc-row:hover{border-color:#31557f}
+[data-theme="dark"] .template-icon,[data-theme="dark"] .recent-icon,[data-theme="dark"] .integration-icon{background:#172b49;color:#93c5fd}
+[data-theme="dark"] .primary-button,[data-theme="dark"] .hero-button{background:#3b82f6;color:#071426}
+[data-theme="dark"] .primary-button:hover,[data-theme="dark"] .hero-button:hover{background:#60a5fa}
+[data-theme="dark"] .future-card{background:#172b49;border-color:#29415f;color:#bfdbfe}
+[data-theme="dark"] .step.active .step-num{background:#203b60;color:#bfdbfe}
+[data-theme="dark"] .progress-fill{background:linear-gradient(90deg,#2563eb,#60a5fa)}
+[data-theme="dark"] .option-card:hover{border-color:#31557f;background:#172235}
+[data-theme="dark"] .agent-card{background:linear-gradient(145deg,#17263b,#151b27);border-color:#29415f}
+[data-theme="dark"] .agent-spark{background:#203b60;color:#bfdbfe}
+[data-theme="dark"] .coming{background:#203b60;color:#bfdbfe}
+[data-theme="dark"] .wizard-current{color:#93c5fd}
