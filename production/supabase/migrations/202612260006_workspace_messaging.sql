@@ -26,6 +26,33 @@ alter table public.workspace_conversations enable row level security;
 alter table public.workspace_messages enable row level security;
 grant select, insert, update on public.workspace_conversations to authenticated;
 grant select, insert on public.workspace_messages to authenticated;
+create or replace function public.vexusn_participants_belong_to_workspace(
+  p_workspace_id uuid,
+  p_user_ids uuid[]
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, auth
+stable
+as $$
+declare
+  member_count integer;
+begin
+  if (select auth.uid()) is null
+     or not ((select auth.uid()) = any(p_user_ids))
+     or not (select public.is_workspace_member(p_workspace_id)) then
+    return false;
+  end if;
+  select count(*) into member_count
+  from public.workspace_members wm
+  where wm.workspace_id = p_workspace_id
+    and wm.user_id = any(p_user_ids);
+  return member_count = cardinality(p_user_ids);
+end;
+$$;
+revoke all on function public.vexusn_participants_belong_to_workspace(uuid, uuid[]) from public, anon;
+
 create policy workspace_conversations_participant_read on public.workspace_conversations
   for select to authenticated using (
     (select public.is_workspace_member(workspace_id))
@@ -97,30 +124,4 @@ $$;
 revoke all on function public.list_vexusn_workspace_members(uuid) from public, anon;
 grant execute on function public.list_vexusn_workspace_members(uuid) to authenticated;
 
-create or replace function public.vexusn_participants_belong_to_workspace(
-  p_workspace_id uuid,
-  p_user_ids uuid[]
-)
-returns boolean
-language plpgsql
-security definer
-set search_path = public, auth
-stable
-as $$
-declare
-  member_count integer;
-begin
-  if (select auth.uid()) is null
-     or not ((select auth.uid()) = any(p_user_ids))
-     or not (select public.is_workspace_member(p_workspace_id)) then
-    return false;
-  end if;
-  select count(*) into member_count
-  from public.workspace_members wm
-  where wm.workspace_id = p_workspace_id
-    and wm.user_id = any(p_user_ids);
-  return member_count = cardinality(p_user_ids);
-end;
-$$;
-revoke all on function public.vexusn_participants_belong_to_workspace(uuid, uuid[]) from public, anon;
 grant execute on function public.vexusn_participants_belong_to_workspace(uuid, uuid[]) to authenticated;
