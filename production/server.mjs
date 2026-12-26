@@ -858,6 +858,49 @@ export async function handleRequest(req, res) {
       return json(res, 200, { order: updated.data[0] });
     }
 
+    if (path === '/api/studio/projects' && ['GET', 'POST'].includes(req.method)) {
+      if (!currentSession) return json(res, 401, { error: 'Sign in to access saved Studio drafts.' });
+      const workspaceId = await workspaceFor(currentSession);
+      if (req.method === 'GET') {
+        const result = await supabaseRest(`studio_projects?select=id,title,mode,prompt,output,created_at,updated_at&workspace_id=eq.${encodeURIComponent(workspaceId)}&order=updated_at.desc&limit=30`, currentSession);
+        if (!result.ok) return json(res, 502, { error: 'Could not load saved Studio drafts.' });
+        return json(res, 200, { projects: result.data || [] });
+      }
+      const body = await readJson(req);
+      const title = typeof body.title === 'string' ? body.title.trim() : '';
+      const mode = body.mode;
+      const prompt = body.prompt;
+      const output = body.output;
+      if (!validId(body.id) || !title || title.length > 120 ||
+          !['builder', 'campaign', 'affiliate', 'agents'].includes(mode) ||
+          typeof prompt !== 'string' || !prompt.trim() || prompt.length > 6000 ||
+          typeof output !== 'string' || !output.trim() || output.length > 24000) {
+        return json(res, 400, { error: 'Check the draft title, workspace type, prompt and output.' });
+      }
+      const payload = {
+        id: body.id, workspace_id: workspaceId, created_by: currentSession.user.id,
+        title, mode, prompt: prompt.trim(), output, updated_at: new Date().toISOString()
+      };
+      const saved = await supabaseRest('studio_projects?on_conflict=id', currentSession, {
+        method: 'POST', body: payload,
+        prefer: 'resolution=merge-duplicates,return=representation'
+      });
+      if (!saved.ok || !saved.data?.[0]) {
+        console.warn('Studio draft save rejected', saved.status);
+        return json(res, saved.status === 401 ? 401 : 400, { error: 'Could not save this Studio draft. Check your workspace permissions and try again.' });
+      }
+      return json(res, 200, { project: saved.data[0] });
+    }
+    const studioProjectRoute = path.match(/^\\/api\\/studio\\/projects\\/([0-9a-f-]{36})$/i);
+    if (studioProjectRoute && req.method === 'DELETE') {
+      if (!currentSession) return json(res, 401, { error: 'Sign in to delete saved Studio drafts.' });
+      const workspaceId = await workspaceFor(currentSession);
+      const deleted = await supabaseRest(`studio_projects?id=eq.${encodeURIComponent(studioProjectRoute[1])}&workspace_id=eq.${encodeURIComponent(workspaceId)}`, currentSession, { method: 'DELETE', prefer: 'return=representation' });
+      if (!deleted.ok) return json(res, 400, { error: 'Could not delete this Studio draft.' });
+      if (!deleted.data?.length) return json(res, 404, { error: 'Studio draft not found in this workspace.' });
+      return json(res, 200, { deleted: true });
+    }
+
     if (req.method === 'GET' && path === '/api/data') {
       if (!currentSession) return json(res, 503, { error: 'Cloud storage is not configured.' });
       const [docsResult, workflowsResult] = await Promise.all([
