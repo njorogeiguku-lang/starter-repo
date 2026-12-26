@@ -220,10 +220,10 @@ async function loadCloudAssistantHistory(){
     if(cloudMessages.length){
       const localExtendsCloud=localMessages.length>cloudMessages.length&&cloudMessages.every((item,index)=>JSON.stringify(item)===JSON.stringify(localMessages[index]));
       assistantMessages=localExtendsCloud?localMessages:cloudMessages;
-      if(localExtendsCloud)await saveAssistantHistory();
+      if(localExtendsCloud&&!await saveAssistantHistory())throw new Error('Local conversation backup could not be synced.');
     }else if(localMessages.length){
       assistantMessages=localMessages;
-      await saveAssistantHistory();
+      if(!await saveAssistantHistory())throw new Error('Local conversation backup could not be synced.');
     }else assistantMessages=[];
     if(note)note.textContent='Conversation history is synced to your private workspace.';
   }catch(error){
