@@ -67,6 +67,12 @@ The IPN cannot be registered until the stable public staging origin is known. Re
 
 The payment server verifies the provider's transaction status independently before settling an order. The IPN and browser return are notifications, not proof of payment by themselves. Stock reservation, duplicate notifications, amount/currency matching, and settlement are covered by regression tests, but a real sandbox transaction is still required before enabling checkout.
 
+## Final production release gate
+
+Use [PRODUCTION_RELEASE_CHECKLIST.md](./PRODUCTION_RELEASE_CHECKLIST.md) as the authoritative pre-launch checklist. The `/api/health` response includes a non-secret `readiness` object showing whether authentication, the session secret, the public HTTPS site URL, sandbox payment credentials/IPN, and the privileged database key are configured. Its `configurationReady` value is only an environment-configuration check; it is not a launch approval or proof of email delivery, cross-account isolation, payment settlement, legal compliance, backups, or independent security review.
+
+Keep Production untouched until all required checklist items are verified and the owner explicitly approves the release. Keep AI disabled and Pesapal sandbox-only under the current zero-cost policy.
+
 ## Tests
 
 From this directory:
