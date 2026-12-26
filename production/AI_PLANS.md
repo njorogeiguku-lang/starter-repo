@@ -36,3 +36,19 @@ The `/api/ai/plan` endpoint returns the signed-in workspace's plan, feature summ
 - The current in-memory rate limiter is per application instance/IP, not a durable monthly quota or billing meter. Add durable usage metering and budget enforcement before selling AI allowances.
 - Configure and test each model identifier and provider pricing before enabling a tier.
 - The feature matrix is product positioning, not a promise that every model has identical capabilities or latency.
+
+
+## All-inclusive subscription promise
+
+A customer's agreed subscription price is the complete VEXUSN subscription charge for that billing period. It includes platform access, the AI allowance listed for the plan, and provider/model costs incurred within that allowance. VEXUSN absorbs payment-processing costs; they are not added as customer surcharges. Before checkout, the customer must see the complete payable amount, including any legally required taxes, and explicitly confirm it.
+
+The billing contract must enforce all of the following:
+
+- No usage overages, automatic top-ups, pay-as-you-go fallback, provider-cost pass-through, or paid add-ons.
+- No extra line items at subscription checkout or renewal.
+- When an included allowance is exhausted, pause the affected AI feature until the allowance renews or the customer explicitly approves a plan change. Never continue metered usage and bill later.
+- A plan upgrade or change requires a clear display of the new total and affirmative customer consent before any new amount is charged.
+- Cancellation prevents future renewals; the customer keeps access through the already-paid period according to the published cancellation terms.
+- Durable monthly usage metering, concurrency-safe allowance enforcement, and billing-provider webhook reconciliation are mandatory before checkout can be enabled.
+
+This is a product and engineering requirement, not an assertion that checkout is currently available. Subscription checkout and AI remain disabled until the complete enforcement path is implemented and tested.
