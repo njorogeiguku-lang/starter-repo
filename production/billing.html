@@ -1,26 +1,36 @@
 <!doctype html>
 <html lang="en" data-theme="dark">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#090a0d"><title>Plans & trial — VEXUSN</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090a0d">
+  <title>Payments — VEXUSN</title>
   <link rel="stylesheet" href="billing.css">
 </head>
 <body>
   <main class="page">
     <a class="brand" href="/"><span class="mark">✳</span> vexusn<span class="ai">AI</span></a>
-    <section class="panel" aria-live="polite">
-      <p class="eyebrow">A BETTER CLIENT HANDOFF STARTS HERE</p>
-      <h1 id="heading">Choose your workspace plan</h1>
-      <p class="lede" id="lede">Choose a 30-day card trial that renews monthly, or pay directly from your bank for 30 days with no automatic renewal.</p>
-      <label class="consent" id="consent-wrap"><input type="checkbox" id="billing-consent"><span>I authorize a refundable KES 3 card verification and the selected monthly plan to begin after the 30-day trial. I can cancel before the first monthly debit.</span></label>
-      <div id="message" class="message" hidden></div>
-      <div id="plans" class="plans"><div class="loading">Loading plans…</div></div>
-      <div id="trial-status" hidden></div>
-      <p class="terms">Card trial: the KES 3 verification is submitted for refund; your monthly card subscription is scheduled after 30 days. Bank payment: Paystack Checkout supports Kenyan Pay with Bank (PesaLink); successful payment buys 30 days and does not renew automatically. VEXUSN never handles bank login details, card numbers, or CVV. Paystack must have Bank transfer enabled in Dashboard preferences.</p>
-      <div class="footer"><a href="/login">Sign in or create an account</a><a href="/">Back to VEXUSN</a></div>
+    <section class="panel" aria-labelledby="heading">
+      <p class="eyebrow">VEXUSN WORKSPACE</p>
+      <h1 id="heading">Payments are being prepared</h1>
+      <p class="lede">One unified workspace, with AI capabilities that scale with the customer's plan. One subscription price covers the platform and the AI allowance included in that plan.</p>
+      <div class="plans" aria-label="VEXUSN AI plans">
+        <article class="plan"><span class="tier-label">Included by default</span><h2>Starter</h2><div class="price">Starter</div><p class="plan-note">Everyday assistance, basic drafting and standard workspace help.</p><p class="terms">5 requests/minute · Up to 800 output tokens per request</p></article>
+        <article class="plan"><span class="tier-label">Coming soon</span><h2>Plus</h2><div class="price">Enhanced</div><p class="plan-note">Longer conversations, deeper writing and planning, expanded usage.</p><p class="terms">12 requests/minute · Up to 1,600 output tokens per request</p></article>
+        <article class="plan"><span class="tier-label">Coming soon</span><h2>Professional</h2><div class="price">Advanced</div><p class="plan-note">Advanced analysis, complex document generation and higher usage.</p><p class="terms">24 requests/minute · Up to 3,000 output tokens per request</p></article>
+        <article class="plan"><span class="tier-label">Coming soon</span><h2>Enterprise</h2><div class="price">Maximum</div><p class="plan-note">Highest configured reasoning tier and organization-level AI controls.</p><p class="terms">40 requests/minute · Up to 5,000 output tokens per request</p></article>
+      </div>
+      <div class="message" role="status">
+        <strong>One subscription. No surprise charges.</strong>
+        <p>Your subscription price will cover VEXUSN access and all AI usage included in your plan. We will not add AI overage fees, automatic top-ups, separate model fees, payment-processing surcharges or paid add-ons. If you reach your included usage allowance, AI usage will pause until your allowance renews or you explicitly approve a plan change. We will show the full amount before you confirm any subscription or upgrade. No extra charge will be made without your explicit consent.</p>
+        <p>Subscriptions and AI processing remain disabled until durable usage limits, billing safeguards and security checks are implemented and verified. Storefront transactions, if enabled later, will be separate and will never be silently added to a workspace subscription.</p>
+      </div>
+      <div class="footer">
+        <a href="/login">Sign in or create an account</a>
+        <a href="/">Back to VEXUSN</a>
+      </div>
     </section>
-    <p class="disclaimer">Payments are processed securely by Paystack. Plan prices are configured in KES. Foreign card conversion depends on the customer’s bank and Paystack.</p>
+    <p class="disclaimer">Never share your card PIN, M-Pesa PIN, bank password, or one-time verification code with anyone.</p>
   </main>
-  <script src="billing.js"></script>
 </body>
 </html>

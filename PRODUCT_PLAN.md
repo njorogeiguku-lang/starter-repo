@@ -29,7 +29,7 @@ An illustrative path is 20 Solo + 25 Studio + 5 Agency customers at 50 payers ($
 3. **An editable document library:** Save drafts locally, search and filter them, and export an HTML copy. Future hosted version should add version history, approval, and DOCX/PDF export.
 4. **A real onboarding tracker:** Mark intake, proposal review, brief sharing, and kickoff readiness complete; preserve progress between visits.
 
-The production folder adds email accounts and Supabase-backed workspaces. Paystack card billing is implemented for three configurable monthly plans. A 30-day trial uses card checkout with a refundable KES 3 verification charge and schedules the first monthly debit for 30 days later. Live payments remain disabled until the merchant account, plan codes, webhook, and secrets are configured and end-to-end sandbox verification passes. The pricing and revenue targets below remain hypotheses, not evidence of product-market fit.
+The production folder adds email accounts and Supabase-backed workspaces. Paystack has been removed from the production code and storefront provider constraint. Platform subscription checkout is disabled; the billing page does not request payment. Pesapal is being integrated for sandbox-only storefront checkout, and remains disabled until staging credentials, IPN registration, database settlement, and a real sandbox payment are verified. The pricing and revenue targets below remain hypotheses, not evidence of product-market fit.
 
 ## Coverage against the original brief
 
@@ -38,8 +38,9 @@ The production folder adds email accounts and Supabase-backed workspaces. Paysta
 | $20k MRR arithmetic | Scenario modeled in the pricing section; not achieved or validated. |
 | Three-step onboarding, themes, and visible progress | Implemented in the local MVP. |
 | Save at least five hours per week | Not claimed or measured; validate with pilots before using this promise. |
-| AI-generated agency documents | Implemented behind the local server, subject to network access, API access, and API usage charges. The live generation smoke test could not complete in this execution environment. |
-| 30-day card-backed trial | Paystack trial flow is implemented in the production version: KES 3 verification, refund request, 30-day scheduled subscription, cancellation, and signed billing webhooks. Live setup and the full payment lifecycle remain unverified pending provider onboarding. |
+| AI-generated agency documents | Server integration exists but API calls are disabled by default. Requires explicit `VEXUSN_AI_ENABLED=true`, a valid server key, and an approved usage budget. The live generation smoke test could not complete in this execution environment. |
+| Image and video generation | Not implemented. Campaign Studio creates text-only campaign drafts; media generation requires a separate provider and an approved usage budget. |
+| Subscription billing | Disabled. No card or bank checkout is available. A separate Pesapal storefront sandbox flow is under verification; recurring subscriptions are not implemented. |
 | TLS 1.3, AES-256 managed storage, OAuth/SAML, RBAC, durable audit logs | Production architecture requirements only; not implemented in this local single-user app. |
 | GDPR/HIPAA compliance and zero data retention | Not established. Provider terms, organization settings, legal applicability, and independent controls require verification. `store: false` is requested for Responses API calls, but is not a zero-retention guarantee. |
 | Acquisition of the first 50/100/200 customers | Three experiment phases are described below; no customers have been acquired through this prototype. |
@@ -62,7 +63,7 @@ Browser UI ── same-origin ──> localhost Node server ──> OpenAI Respo
 Production direction
 Browser UI ── TLS ──> authenticated API ──> tenant-scoped database
                            ├─ AI provider adapter / secrets manager
-                           ├─ billing webhook handler
+                           ├─ payment provider adapter (sandbox only)
                            └─ durable security and workflow audit events
 ```
 
@@ -70,7 +71,7 @@ The current app stores drafts in browser local storage and uses a localhost-only
 
 The server now supports a **small invite-only pilot gate** when configured to bind publicly: one shared invite code, temporary in-memory sessions, and an attempt limit. It fails closed if public binding is requested without a code. This is suitable only for an HTTPS-hosted test with synthetic or non-sensitive data; it is not user accounts, per-person invitations, tenant isolation, or a production identity system.
 
-**Production foundation:** Plain HTML/CSS/JavaScript plus a dependency-free Node server, Supabase/PostgreSQL for tenant-scoped data, Supabase email/password authentication, Paystack for card subscriptions, and the OpenAI Responses API behind a server-side adapter. Supabase, Paystack, and Render still require merchant/account configuration; no live public deployment is configured here.
+**Production foundation:** Plain HTML/CSS/JavaScript plus a dependency-free Node server, Supabase/PostgreSQL for tenant-scoped data, Supabase email/password authentication, and a server-side Pesapal sandbox adapter for storefront checkout. Platform subscriptions remain disabled. AI requires an optional provider API key and can incur charges, so it remains disabled until usage is approved. Vercel Preview and the isolated Supabase staging project are used for validation; no paid Render service is part of the deployment.
 
 Request a provider’s documented retention and training terms and configure eligible zero-retention options where available; do not promise zero retention without verifying the selected service and contract. Add OAuth or SAML only when needed by customers, with role-based permissions and auditable access changes. Treat GDPR/HIPAA applicability, contractual obligations, and any compliance claim as matters requiring specialist review and evidence; software features alone do not establish compliance or certification. Do not market this prototype as secure for regulated or confidential production data.
 
@@ -83,3 +84,30 @@ These are milestones to test, not forecasts.
 - **From 100 to 200:** Develop referrals with agency coaches and fractional operations consultants; add integrations only after repeated customer requests. Improve activation and retention before increasing acquisition spend. Review payback, churn, and support load by tier.
 
 Measure time from brief to proposal, number of revision cycles, onboarding completion, weekly active agencies, paid conversion, gross retention, and support effort. Do not claim “saves 5+ hours a week” until customer measurement supports that statement.
+
+## Commerce expansion — implementation status (23 December 2026)
+
+The commerce work is being developed separately from the existing agency workspace so the original client-intake, document, workflow, account, and billing paths remain intact.
+
+### Implemented in the commerce development branch
+
+- Workspace-scoped storefront settings and product catalogue tables, protected by Supabase row-level security.
+- Authenticated APIs for saving a storefront and creating, editing, publishing, and deleting products.
+- A responsive seller workspace for store settings and catalogue management.
+- A public catalogue page at `/s/{store-slug}`, showing published products and HTTPS-hosted product images.
+- An AI product-listing agent that turns seller notes into a product name, URL slug, and description, then saves a draft product. Sellers provide the price and stock; AI does not invent those values.
+- Database foundations for orders, order items, affiliate profiles, referral events, and commission records.
+- A dedicated GitHub Actions workflow that checks JavaScript syntax, served storefront assets, and the commerce schema tables.
+- An authenticated AI campaign-planning agent with channel concepts, copy drafts, a seven-day launch calendar, and review notes. The Campaign Studio is linked from the workspace; generated plans are downloadable as JSON drafts and are not auto-published.
+- An authenticated affiliate portal where users can enrol themselves in an active public storefront and view their assigned referral code and commission ledger. A database RLS policy restricts self-enrolment to the signed-in user and a published storefront; the initial rate is fixed at 10%.
+
+### Not yet implemented or verified
+
+- The new Supabase migration has not yet been applied to a staging or production database.
+- Public catalogue is browse-only; cart, checkout, payment confirmation, refunds, and order fulfilment are not active.
+- Affiliate self-enrollment and commission-ledger viewing are implemented in code but await the new migration and staging verification. Referral click attribution, checkout conversion, commission approval, and payouts are not active.
+- The text campaign-planning agent is implemented, but image/video asset generation, campaign persistence, publishing integrations, and campaign analytics are not active.
+- The AI listing agent is one bounded task agent, not a general autonomous agent platform.
+- Production deployment, live database integration, and end-to-end tests remain pending.
+
+Do not advertise checkout, affiliate payouts, campaign publishing, or a fully autonomous agent suite until those paths have been implemented and verified. Apply the migration to a non-production staging database first, then test workspace isolation, product lifecycle, public visibility, and failure handling before merging or deploying.

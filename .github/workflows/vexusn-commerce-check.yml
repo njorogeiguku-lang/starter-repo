@@ -1,0 +1,76 @@
+name: VEXUSN commerce checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/commerce-foundation]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/vexusn_test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: vexusn_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d vexusn_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check server and browser JavaScript syntax
+        run: |
+          node --check production/server.mjs
+          node --check production/pesapal.mjs
+          node --check production/scripts/register-pesapal-ipn.mjs
+          node --check production/app.js
+          node --check production/store.js
+          node --check production/campaigns.js
+          node --check production/affiliates.js
+      - name: Run local API smoke and concurrency tests
+        run: node --test tests/vexusn-smoke.test.mjs tests/vexusn-commerce-regression.test.mjs tests/pesapal-sandbox.test.mjs
+      - name: Execute Pesapal migration against disposable PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/pesapal-postgres-fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f production/supabase/migrations/202612230004_pesapal_payments.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/pesapal-postgres-integration.sql
+          bash tests/pesapal-postgres-stress.sh
+      - name: Check storefront assets are served by the production server
+        run: |
+          grep -q "store.html" production/server.mjs
+          grep -q "store.js" production/server.mjs
+          grep -q "store.css" production/server.mjs
+          grep -q "campaigns.html" production/server.mjs
+          grep -q "campaigns.js" production/server.mjs
+          grep -q "affiliates.html" production/server.mjs
+          grep -q "affiliates.js" production/server.mjs
+          grep -q "/api/affiliates" production/server.mjs
+          grep -q "/api/agents/campaign-plan" production/server.mjs
+          grep -q "/api/agents/product-listing" production/server.mjs
+      - name: Check commerce migration contains tenant-scoped core tables
+        run: |
+          for table in storefronts products affiliates referral_events store_orders store_order_items affiliate_commissions; do
+            grep -q "create table if not exists public.$table" production/supabase/migrations/202612230001_commerce_foundation.sql
+          done
+          grep -q "create policy affiliates_self_enroll" production/supabase/migrations/202612230002_affiliate_self_enrollment.sql
+          grep -q "create or replace function public.create_vexusn_store_order" production/supabase/migrations/202612230003_store_orders.sql
+          grep -q "inventoryCount" production/server.mjs
+          grep -q "apply_vexusn_pesapal_status" production/server.mjs
+          grep -q "store_payment_attempts" production/server.mjs
+          grep -q "create table if not exists public.store_payment_attempts" production/supabase/migrations/202612230004_pesapal_payments.sql
+          grep -q "grant execute on function public.apply_vexusn_pesapal_status" production/supabase/migrations/202612230004_pesapal_payments.sql
+          grep -q "data-product-stock-save" production/app.js
