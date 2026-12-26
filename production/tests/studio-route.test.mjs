@@ -35,3 +35,12 @@ test('no-cost mode reports AI unavailable and rejects billable chat requests',as
   const response=await fetch(baseUrl+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:'test'}]})});
   assert.equal(response.status,503);
 });
+
+test('Studio cloud draft API rejects unsigned reads, writes and deletes',async()=>{
+  const list=await fetch(baseUrl+'/api/studio/projects');
+  assert.equal(list.status,401);
+  const save=await fetch(baseUrl+'/api/studio/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'00000000-0000-4000-8000-000000000001',title:'Unauthorised draft',mode:'builder',prompt:'test',output:'test'})});
+  assert.equal(save.status,401);
+  const remove=await fetch(baseUrl+'/api/studio/projects/00000000-0000-4000-8000-000000000001',{method:'DELETE'});
+  assert.equal(remove.status,401);
+});

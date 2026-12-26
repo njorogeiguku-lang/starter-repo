@@ -71,6 +71,15 @@ test('Vercel adapter restores the original API path and preserves query paramete
   assert.equal(body.authRequired, true);
   assert.equal(body.aiAvailable, false);
   assert.equal(body.payments, 'not-configured');
+  assert.deepEqual(body.readiness, {
+    authenticationConfigured: true,
+    sessionSecretValid: true,
+    publicHttpsSiteUrl: true,
+    sandboxPaymentConfigured: false,
+    privilegedDatabaseConfigured: true,
+    configurationReady: false
+  });
+  assert.doesNotMatch(res.body, /test-session-secret|sb_secret_test_key|test-only-key/);
   assert.equal(res.headers['cache-control'], 'no-store');
   assert.match(res.headers['content-security-policy'], /default-src 'self'/);
 });
