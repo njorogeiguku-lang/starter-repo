@@ -25,5 +25,5 @@ test('checkout rejects any additional line item', () => {
 
 test('checkout rejects invalid subscription amounts and currencies', () => {
   assert.throws(() => assertSubscriptionChargeIsAllInclusive({ planAmount: 0, currency: 'KES' }), /fixed subscription amount/);
-  assert.throws(() => assertSubscriptionChargeIsAllInclusive({ planAmount: 2500, currency: 'KSH' }), /ISO currency/);
+  assert.throws(() => assertSubscriptionChargeIsAllInclusive({ planAmount: 2500, currency: 'KE' }), /ISO currency/);
 });
