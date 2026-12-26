@@ -70,7 +70,16 @@ async function loadCloudDrafts(){
       const saved=await fetch('/api/studio/projects',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id,title:item.title||'Untitled draft',mode:modeConfig[item.mode]?item.mode:'builder',prompt:item.prompt||'',output:item.output||''})});
       if(!saved.ok){migrated=false;break;}
     }
-    if(migrated){localStorage.removeItem('vexusn.studio.projects.v1');result=await (await fetch('/api/studio/projects',{credentials:'same-origin'})).json();}
+    if(migrated){
+      const verifyResponse=await fetch('/api/studio/projects',{credentials:'same-origin'});
+      if(!verifyResponse.ok)throw new Error('Could not verify migrated Studio drafts.');
+      const verified=await verifyResponse.json();
+      const verifiedIds=new Set((verified.projects||[]).map(item=>item.id));
+      if(local.every(item=>verifiedIds.has(item.id))){
+        localStorage.removeItem('vexusn.studio.projects.v1');
+        result=verified;
+      }else{result=verified;}
+    }
   }
   savedCache=(result.projects||[]).map(item=>({...item,updatedAt:item.updated_at||item.created_at}));
   if(localStorage.getItem('vexusn.studio.projects.v1')){
@@ -86,12 +95,12 @@ async function refreshStatus(){
     aiAvailable=Boolean(health.aiAvailable);authRequired=Boolean(health.authRequired);authenticated=Boolean(session.authenticated);
     if(aiAvailable&&(!authRequired||authenticated))$('vx-status').textContent='AI service available · requests use the configured server provider.';
     else if(aiAvailable&&authRequired)$('vx-status').textContent='AI is configured for signed-in accounts. Public visitors can create local drafts.';
-    else $('vx-status').textContent='No-cost demo mode · local drafting is available; AI requests are paused unless approved.';
+    else $('vx-status').textContent=authRequired?'No-cost mode · sign in to save drafts to your workspace; AI requests are paused unless approved.':'Local demo mode · drafts stay in this browser only; AI requests are paused unless approved.';
     if(authenticated){
       try{await loadCloudDrafts();$('vx-status').textContent+=' · Studio drafts sync to your workspace.';}
-      catch{$('vx-status').textContent+=' · Cloud draft sync is temporarily unavailable; local saving remains available.';cloudEnabled=false;renderSaved();}
-    }else{cloudEnabled=false;renderSaved();}
-  }catch{$('vx-status').textContent='Offline demo mode · local drafts remain available in this browser.';cloudEnabled=false;renderSaved();}
+      catch{$('vx-status').textContent+=' · Cloud sync is unavailable. New drafts cannot be saved until it is restored.';cloudEnabled=false;renderSaved();}
+    }else{cloudEnabled=false;renderSaved();if(authRequired)$('vx-status').textContent+=' · Sign in to save drafts across deployments and devices.';}
+  }catch{$('vx-status').textContent='Connection unavailable · cloud drafts could not be checked. Do not treat a new draft as saved.';cloudEnabled=false;renderSaved();}
 }
 $('vx-form').addEventListener('submit',async event=>{
   event.preventDefault();
@@ -132,13 +141,11 @@ $('vx-save').addEventListener('click',async()=>{
       $('vx-output-meta').textContent='Saved securely to your workspace · available on your other devices.';
     }else{
       persistLocal([item,...savedItems()].slice(0,30));
-      $('vx-output-meta').textContent='Saved in this browser on this device.';
+      $('vx-output-meta').textContent='Saved only in this browser. It will not follow you to another VEXUSN address or device.';
     }
     renderSaved();
   }catch(error){
-    persistLocal([item,...savedItems()].slice(0,30));
-    if(cloudEnabled)savedCache=[{...item,localOnly:true},...savedCache].slice(0,30);
-    renderSaved();$('vx-output-meta').textContent='Saved locally; cloud sync needs attention: '+(error.message||'try again later');
+    $('vx-output-meta').textContent='NOT SAVED: cloud sync failed. Your draft remains on screen; copy or export it before leaving. '+(error.message||'Please retry.');
   }finally{button.disabled=false;}
 });
 $('vx-export').addEventListener('click',()=>{

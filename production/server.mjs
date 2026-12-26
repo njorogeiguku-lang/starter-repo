@@ -127,10 +127,13 @@ async function readJson(req) {
   try { return JSON.parse(text || '{}'); } catch { throw Object.assign(new Error('Invalid request.'), { status: 400 }); }
 }
 function limited(map, req, limit, duration) {
-  const forwardedIp = req.headers['cf-connecting-ip'];
-  const clientIp = IS_PUBLIC && process.env.NODE_ENV === 'production' && typeof forwardedIp === 'string' && isIP(forwardedIp.trim())
-    ? forwardedIp.trim()
-    : req.socket.remoteAddress || 'unknown';
+  // Vercel overwrites x-forwarded-for with the public client IP to prevent spoofing.
+  // Prefer its explicit forwarded header; keep Cloudflare support for non-Vercel deployments.
+  const forwardedIp = IS_PUBLIC && process.env.NODE_ENV === 'production'
+    ? (req.headers['x-vercel-forwarded-for'] || req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip'])
+    : null;
+  const candidateIp = typeof forwardedIp === 'string' ? forwardedIp.split(',')[0].trim() : '';
+  const clientIp = candidateIp && isIP(candidateIp) ? candidateIp : req.socket.remoteAddress || 'unknown';
   const key = clientIp, now = Date.now(), recent = (map.get(key) || []).filter(time => time > now - duration);
   if (recent.length >= limit) { map.set(key, recent); return false; }
   recent.push(now); map.set(key, recent);
@@ -974,6 +977,43 @@ export async function handleRequest(req, res) {
         return json(res, 200, { saved: true });
       } catch (error) { console.warn('Workspace data save failed', error.name || 'Error'); return json(res, error.status || 502, { error: error.status ? error.message : 'Could not save your cloud workspace. Please retry.' }); }
     }
+    if (path === '/api/assistant/conversation' && ['GET', 'PUT', 'DELETE'].includes(req.method)) {
+      if (!currentSession) return json(res, 401, { error: 'Sign in to access your saved assistant conversation.' });
+      let workspaceId;
+      try { workspaceId = await workspaceFor(currentSession); }
+      catch { return json(res, 503, { error: 'Your workspace is not ready. Your conversation remains on this device.' }); }
+      const filter = `workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(currentSession.user.id)}`;
+      if (req.method === 'GET') {
+        const result = await supabaseRest(`assistant_conversations?select=messages,updated_at&${filter}&limit=1`, currentSession);
+        if (!result.ok) return json(res, 502, { error: 'Could not load your saved assistant conversation.' });
+        const conversation = Array.isArray(result.data) ? result.data[0] || null : null;
+        return json(res, 200, { conversation });
+      }
+      if (req.method === 'DELETE') {
+        const result = await supabaseRest(`assistant_conversations?${filter}`, currentSession, { method: 'DELETE', prefer: 'return=minimal' });
+        if (!result.ok) return json(res, 502, { error: 'Could not clear your saved assistant conversation.' });
+        return json(res, 200, { deleted: true });
+      }
+      const body = await readJson(req);
+      if (!Array.isArray(body.messages) || body.messages.length > 80) return json(res, 400, { error: 'A conversation can contain up to 80 messages.' });
+      let total = 0;
+      const messages = body.messages.map(item => {
+        if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || !item.content.trim() || item.content.length > 6000) {
+          throw Object.assign(new Error('Each conversation message must contain text up to 6,000 characters.'), { status: 400 });
+        }
+        total += item.content.length;
+        return { role: item.role, content: item.content.trim() };
+      });
+      if (total > 400_000) return json(res, 400, { error: 'This conversation is too large to save. Start a new conversation or export a copy.' });
+      const saved = await supabaseRest('assistant_conversations?on_conflict=workspace_id,user_id', currentSession, {
+        method: 'POST',
+        body: { workspace_id: workspaceId, user_id: currentSession.user.id, messages, updated_at: new Date().toISOString() },
+        prefer: 'resolution=merge-duplicates,return=representation'
+      });
+      if (!saved.ok || !saved.data?.[0]) return json(res, 502, { error: 'Your conversation was not saved to the workspace. Keep this page open and retry.' });
+      return json(res, 200, { conversation: { messages: saved.data[0].messages, updated_at: saved.data[0].updated_at }, saved: true });
+    }
+
     if (req.method === 'POST' && path === '/api/chat') {
       if (!API_KEY) return json(res, 503, { error: 'The VEXUSN assistant is disabled until AI usage is approved. Enable VEXUSN_AI_ENABLED and configure OPENAI_API_KEY only when usage costs are approved.' });
       if (AUTH_CONFIGURED && !currentSession) return json(res, 401, { error: 'Sign in to use the assistant.' });
