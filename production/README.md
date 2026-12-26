@@ -9,9 +9,14 @@ The GitHub Pages/local demo in the repository root is separate. The Vercel proje
 - Keep development on Vercel's free/Hobby allowance and Supabase's free allowance while available.
 - Do not create a paid Render service or enable paid add-ons, usage upgrades, or recurring commitments before customer revenue and explicit approval.
 - Platform subscription checkout is currently disabled. The `/billing` page explicitly says no payment will be requested.
+- Tiered AI foundations are implemented in `AI_PLANS.md`: Starter, Plus, Professional, and Enterprise entitlements, server-side model routing, and per-plan request/output ceilings. All workspaces default to Starter until a trusted subscription billing process exists.
 - Pesapal is sandbox-only for storefront checkout. No live merchant payment route is enabled.
 - AI API calls are disabled by default. The server requires `VEXUSN_AI_ENABLED=true` as an explicit opt-in before it will use `OPENAI_API_KEY`; keep the flag unset or `false` until usage costs are approved. The local template-based client-pack and campaign workflows remain available.
 - Free-tier limits and service availability are not guaranteed. Reaching a free quota should stop or degrade the feature safely, not trigger paid usage.
+
+## Tiered AI plans
+
+Read [AI_PLANS.md](./AI_PLANS.md) for the plan matrix, entitlement rules, model-routing environment variables, and cost safeguards. Apply migration `202612260004_workspace_ai_subscriptions.sql` to staging before enabling AI plan lookups. The `/api/ai/plan` endpoint is authenticated. No plan checkout, paid entitlements, or AI provider calls are enabled by this change.
 
 ## Vercel staging configuration
 
