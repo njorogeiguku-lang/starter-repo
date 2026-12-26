@@ -143,8 +143,9 @@ async function createClientWork(values, requested) {
   const workflow = { id: crypto.randomUUID(), client: values.client, project: values.project, service: values.service, step: 1, total: steps.length, created: Date.now(), updated: Date.now() };
   const aiByType={proposal:aiDocs?.proposal,brief:aiDocs?.brief,kickoff:aiDocs?.kickoff};
   const docs = selected.map(type => ({ id: crypto.randomUUID(), template:type, title:`${values.project} — ${templates.find(t=>t.id===type).name}`, client:values.client, project:values.project, service:values.service, content:cleanDocument(aiByType[type]||contentFor(type,values)), created:Date.now(), updated:Date.now(), workflowId:workflow.id, generatedBy:aiDocs?'openai':'template' }));
-  state.docs.unshift(...docs); state.workflows.unshift(workflow); await saveState(); renderDocuments(); renderWorkflows(); closeModal();
-  notify(aiDocs?'AI client pack and onboarding workflow created.':requested === 'pack' ? 'Template client pack and onboarding workflow created.' : 'Template draft and onboarding workflow created.');
+  state.docs.unshift(...docs); state.workflows.unshift(workflow); const saved=await saveState(); renderDocuments(); renderWorkflows(); closeModal();
+  if(!saved){notify('Created in this session, but NOT saved. Sign in or restore cloud sync, then retry; download a copy before leaving.');openEditor(docs[0].id);return;}
+  notify(aiDocs?'AI client pack and onboarding workflow created.':requested === 'pack' ? 'Template client pack and onboarding workflow created.':'Template draft and onboarding workflow created.');
   openEditor(docs[0].id);
 }
 
@@ -154,7 +155,7 @@ function openEditor(id) {
   document.querySelectorAll('[data-cmd]').forEach(button=>button.onclick=()=>{document.execCommand(button.dataset.cmd,false,button.dataset.val||null);document.getElementById('editor-area').focus();});
   document.getElementById('save-doc').onclick=saveEditor; document.getElementById('export-doc').onclick=exportDoc;
 }
-async function saveEditor() { const doc=state.docs.find(d=>d.id===editingId); if(!doc)return; doc.title=document.getElementById('editor-title').value.trim()||'Untitled document'; doc.content=cleanDocument(document.getElementById('editor-area').innerHTML); doc.updated=Date.now(); const saved=await saveState(); renderDocuments(); closeModal(); notify(saved&&cloudEnabled?'Document saved to your private workspace.':saved?'Document saved on this device.':'Document could not be synced. Please retry.'); }
+async function saveEditor() { const doc=state.docs.find(d=>d.id===editingId); if(!doc)return; doc.title=document.getElementById('editor-title').value.trim()||'Untitled document'; doc.content=cleanDocument(document.getElementById('editor-area').innerHTML); doc.updated=Date.now(); const saved=await saveState(); renderDocuments(); if(!saved){notify('NOT SAVED: keep this editor open, restore sign-in/cloud sync, then retry or download a copy.');return;} closeModal(); notify(cloudEnabled?'Document saved to your private workspace.':'Document saved in this browser only.'); }
 function exportDoc() { const doc=state.docs.find(d=>d.id===editingId), title=document.getElementById('editor-title').value||doc.title; const body=cleanDocument(document.getElementById('editor-area').innerHTML); const html=`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{max-width:760px;margin:60px auto;font:16px/1.8 Georgia,serif;color:#252536;padding:0 24px}h1,h2{font-family:Arial,sans-serif}</style></head><body>${body}</body></html>`; const link=document.createElement('a'); link.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); link.download=`${title.replace(/[^a-z0-9]+/gi,'-').toLowerCase()||'document'}.html`; link.click(); URL.revokeObjectURL(link.href); notify('Your draft downloaded as an HTML file.'); }
 function renderAssistant() {
   const host = document.getElementById('assistant-messages'); if (!host) return;
