@@ -467,7 +467,7 @@ export async function handleRequest(req, res) {
           const body = await readJson(req);
           const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
           const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 120) : '';
-          if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json(res, 400, { error: 'Enter a valid teammate email address.' });
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { error: 'Enter a valid teammate email address.' });
           const workspaceId = await workspaceFor(currentSession);
           const members = await supabaseRest('rpc/list_vexusn_workspace_members', currentSession, { method: 'POST', body: { p_workspace_id: workspaceId } });
           if (!members.ok || !Array.isArray(members.data)) return json(res, 503, { error: 'Could not verify workspace membership.' });
