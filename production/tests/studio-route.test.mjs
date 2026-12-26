@@ -44,3 +44,12 @@ test('Studio cloud draft API rejects unsigned reads, writes and deletes',async()
   const remove=await fetch(baseUrl+'/api/studio/projects/00000000-0000-4000-8000-000000000001',{method:'DELETE'});
   assert.equal(remove.status,401);
 });
+
+test('assistant conversation API rejects unsigned reads, writes and deletes',async()=>{
+  const list=await fetch(baseUrl+'/api/assistant/conversation');
+  assert.equal(list.status,401);
+  const save=await fetch(baseUrl+'/api/assistant/conversation',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:'private note'}]})});
+  assert.equal(save.status,401);
+  const remove=await fetch(baseUrl+'/api/assistant/conversation',{method:'DELETE'});
+  assert.equal(remove.status,401);
+});
