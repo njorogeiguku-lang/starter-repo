@@ -473,7 +473,6 @@ export async function handleRequest(req, res) {
           if (!members.ok || !Array.isArray(members.data)) return json(res, 503, { error: 'Could not verify workspace membership.' });
           const recipient = members.data.find(member => String(member.email || '').toLowerCase() === email && member.user_id !== currentSession.user.id);
           if (!recipient) return json(res, 404, { error: 'That email is not another member of this workspace yet.' });
-          const workspaceId = await workspaceFor(currentSession);
           const created = await supabaseRest('workspace_conversations', currentSession, { method: 'POST', body: [{ workspace_id: workspaceId, created_by: currentSession.user.id, participant_user_ids: [currentSession.user.id, recipient.user_id], subject }], prefer: 'return=representation' });
           if (!created.ok || !created.data?.[0]) return json(res, 503, { error: 'Could not create the conversation.' });
           return json(res, 201, { conversation: created.data[0] });
