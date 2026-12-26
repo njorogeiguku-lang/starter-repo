@@ -55,10 +55,9 @@ create policy workspace_conversations_participant_update on public.workspace_con
   );
 create policy workspace_messages_participant_read on public.workspace_messages
   for select to authenticated using (
-    sender_user_id = (select auth.uid())
-    or exists (
+    exists (
       select 1 from public.workspace_conversations c
-      where c.id = conversation_id
+      where c.id = public.workspace_messages.conversation_id
         and c.workspace_id = public.workspace_messages.workspace_id
         and (select public.is_workspace_member(c.workspace_id))
         and (select auth.uid()) = any(c.participant_user_ids)
@@ -69,7 +68,7 @@ create policy workspace_messages_participant_send on public.workspace_messages
     sender_user_id = (select auth.uid())
     and exists (
       select 1 from public.workspace_conversations c
-      where c.id = conversation_id
+      where c.id = public.workspace_messages.conversation_id
         and c.workspace_id = public.workspace_messages.workspace_id
         and (select public.is_workspace_member(c.workspace_id))
         and (select auth.uid()) = any(c.participant_user_ids)
