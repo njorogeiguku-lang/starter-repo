@@ -450,7 +450,7 @@ export async function handleRequest(req, res) {
       if (!limited(chatAttempts, req, 90, 60_000)) return json(res, 429, { error: 'You are sending requests too quickly. Try again shortly.' });
       try {
         if (req.method === 'GET' && path === '/api/messages/members') {
-          const result = await supabaseRest('rpc/list_vexusn_workspace_members', currentSession, { method: 'POST', body: {} });
+          const workspaceId = await workspaceFor(currentSession);\n          const result = await supabaseRest('rpc/list_vexusn_workspace_members', currentSession, { method: 'POST', body: { p_workspace_id: workspaceId } });
           if (!result.ok || !Array.isArray(result.data)) return json(res, 503, { error: 'Could not load workspace members.' });
           return json(res, 200, { members: result.data });
         }
@@ -464,7 +464,7 @@ export async function handleRequest(req, res) {
           const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
           const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 120) : '';
           if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json(res, 400, { error: 'Enter a valid teammate email address.' });
-          const members = await supabaseRest('rpc/list_vexusn_workspace_members', currentSession, { method: 'POST', body: {} });
+          const workspaceId = await workspaceFor(currentSession);\n          const members = await supabaseRest('rpc/list_vexusn_workspace_members', currentSession, { method: 'POST', body: { p_workspace_id: workspaceId } });
           if (!members.ok || !Array.isArray(members.data)) return json(res, 503, { error: 'Could not verify workspace membership.' });
           const recipient = members.data.find(member => String(member.email || '').toLowerCase() === email && member.user_id !== currentSession.user.id);
           if (!recipient) return json(res, 404, { error: 'That email is not another member of this workspace yet.' });
