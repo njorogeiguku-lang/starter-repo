@@ -20,7 +20,7 @@ The GitHub Pages/local demo in the repository root is separate. The Vercel proje
 - A successful cloud write is the only state labelled as saved to the workspace. Studio no longer silently converts a failed cloud save into a local-only save for signed-in users. It keeps the generated draft visible and reports that it was not saved so it can be copied/exported or retried.
 - Local Studio drafts are migrated to cloud storage only after a follow-up read verifies every migrated draft ID. The local copy is retained if verification fails.
 - Unauthenticated demo mode is not durable storage. Browser-local drafts cannot follow a user to another Vercel preview hostname or device. Sign in before treating a draft as workspace material.
-- Assistant conversation history is currently browser-local and is not synced to the workspace. Copy important content into a saved document until cloud conversation history is implemented.
+- Assistant conversation history is stored per signed-in user in the workspace database, protected by row-level security, and verified with a follow-up read after each save. A device-local copy is retained as a recovery aid. Guest/demo conversations remain browser-local.
 - Cloud storage is not a substitute for backups. Before production/customer use, configure and test database backups and point-in-time recovery within the approved cost policy. No system can promise zero data loss without verified backup and restore procedures.
 
 ## Tiered AI plans
