@@ -4,7 +4,7 @@ const modeConfig={
   affiliate:{title:'Affiliate Studio',description:'Design a partner programme with clear tracking and safeguards.',placeholder:'Describe what you sell, who could promote it and the result you want.',heading:'AFFILIATE PROGRAMME'},
   agents:{title:'Automation Studio',description:'Map repeatable work into safe workflows with clear approval points.',placeholder:'Describe the repetitive work, tools involved and what should improve.',heading:'WORKFLOW DESIGN'}
 };
-let mode='builder',aiAvailable=false,authRequired=false,authenticated=false,lastOutput='',lastPrompt='';
+let mode='builder',aiAvailable=false,authRequired=false,authenticated=false,lastOutput='',lastPrompt='',savedCache=[],cloudEnabled=false;
 const $=id=>document.getElementById(id);
 function localDraft(prompt,kind){
   const c=modeConfig[kind];
@@ -31,15 +31,53 @@ function setMode(next){
   $('vx-prompt').placeholder=modeConfig[mode].placeholder;
 }
 function savedItems(){try{const x=JSON.parse(localStorage.getItem('vexusn.studio.projects.v1')||'[]');return Array.isArray(x)?x.slice(0,30):[]}catch{return[]}}
+function persistLocal(items){localStorage.setItem('vexusn.studio.projects.v1',JSON.stringify(items.slice(0,30)));}
+function activeSavedItems(){return cloudEnabled?savedCache:savedItems();}
 function renderSaved(){
-  const host=$('vx-saved-list'),items=savedItems();host.replaceChildren();
+  const host=$('vx-saved-list'),items=activeSavedItems();host.replaceChildren();
   if(!items.length){const p=document.createElement('p');p.className='vx-muted';p.textContent='Your saved drafts will appear here.';host.append(p);return;}
   items.forEach((item,index)=>{
     const row=document.createElement('div');row.className='vx-saved-item';
-    const open=document.createElement('button');open.type='button';open.textContent=item.title||'Untitled draft';open.title=item.title||'Untitled draft';open.addEventListener('click',()=>{mode=item.mode||'builder';setMode(mode);$('vx-prompt').value=item.prompt||'';lastPrompt=item.prompt||'';lastOutput=item.output||'';$('vx-output').textContent=lastOutput;$('vx-output-meta').textContent='Saved local draft · '+new Date(item.updatedAt).toLocaleString();['vx-copy','vx-save','vx-export'].forEach(id=>$(id).disabled=!lastOutput);});
-    const del=document.createElement('button');del.type='button';del.className='vx-delete';del.textContent='×';del.setAttribute('aria-label','Delete saved draft');del.addEventListener('click',()=>{const next=savedItems();next.splice(index,1);localStorage.setItem('vexusn.studio.projects.v1',JSON.stringify(next));renderSaved();});
+    const open=document.createElement('button');open.type='button';open.textContent=item.title||'Untitled draft';open.title=item.title||'Untitled draft';
+    open.addEventListener('click',()=>{mode=item.mode||'builder';setMode(mode);$('vx-prompt').value=item.prompt||'';lastPrompt=item.prompt||'';lastOutput=item.output||'';$('vx-output').textContent=lastOutput;$('vx-output-meta').textContent=(item.localOnly?'Saved locally':'Saved to workspace')+' · '+new Date(item.updatedAt||item.updated_at||Date.now()).toLocaleString();['vx-copy','vx-save','vx-export'].forEach(id=>$(id).disabled=!lastOutput);});
+    const del=document.createElement('button');del.type='button';del.className='vx-delete';del.textContent='×';del.setAttribute('aria-label','Delete saved draft');
+    del.addEventListener('click',async()=>{
+      del.disabled=true;
+      try{
+        if(cloudEnabled&&!item.localOnly){
+          const response=await fetch('/api/studio/projects/'+encodeURIComponent(item.id),{method:'DELETE',credentials:'same-origin'});
+          if(!response.ok)throw new Error('Cloud delete failed.');
+          savedCache=savedCache.filter(x=>x.id!==item.id);
+        }else{
+          persistLocal(savedItems().filter(x=>x.id!==item.id));
+          if(cloudEnabled)savedCache=savedCache.filter(x=>x.id!==item.id);
+        }
+        renderSaved();
+      }catch{$('vx-output-meta').textContent='Could not delete this draft. Check your connection and try again.';del.disabled=false;}
+    });
     row.append(open,del);host.append(row);
   });
+}
+async function loadCloudDrafts(){
+  const response=await fetch('/api/studio/projects',{credentials:'same-origin'});
+  if(!response.ok)throw new Error('Cloud drafts are unavailable.');
+  let result=await response.json(),local=savedItems();
+  if(local.length){
+    local=local.map(item=>({...item,id:item.id||crypto.randomUUID()}));
+    persistLocal(local);
+    let migrated=true;
+    for(const item of local){
+      const saved=await fetch('/api/studio/projects',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id,title:item.title||'Untitled draft',mode:modeConfig[item.mode]?item.mode:'builder',prompt:item.prompt||'',output:item.output||''})});
+      if(!saved.ok){migrated=false;break;}
+    }
+    if(migrated){localStorage.removeItem('vexusn.studio.projects.v1');result=await (await fetch('/api/studio/projects',{credentials:'same-origin'})).json();}
+  }
+  savedCache=(result.projects||[]).map(item=>({...item,updatedAt:item.updated_at||item.created_at}));
+  if(localStorage.getItem('vexusn.studio.projects.v1')){
+    const ids=new Set(savedCache.map(item=>item.id));
+    savedCache.push(...savedItems().filter(item=>!ids.has(item.id)).map(item=>({...item,localOnly:true})));
+  }
+  cloudEnabled=true;renderSaved();
 }
 async function refreshStatus(){
   try{
@@ -48,8 +86,12 @@ async function refreshStatus(){
     aiAvailable=Boolean(health.aiAvailable);authRequired=Boolean(health.authRequired);authenticated=Boolean(session.authenticated);
     if(aiAvailable&&(!authRequired||authenticated))$('vx-status').textContent='AI service available · requests use the configured server provider.';
     else if(aiAvailable&&authRequired)$('vx-status').textContent='AI is configured for signed-in accounts. Public visitors can create local drafts.';
-    else $('vx-status').textContent='No-cost demo mode · local drafting is available; paid AI requests are paused.';
-  }catch{$('vx-status').textContent='Offline demo mode · local drafts remain available in this browser.';}
+    else $('vx-status').textContent='No-cost demo mode · local drafting is available; AI requests are paused unless approved.';
+    if(authenticated){
+      try{await loadCloudDrafts();$('vx-status').textContent+=' · Studio drafts sync to your workspace.';}
+      catch{$('vx-status').textContent+=' · Cloud draft sync is temporarily unavailable; local saving remains available.';cloudEnabled=false;renderSaved();}
+    }else{cloudEnabled=false;renderSaved();}
+  }catch{$('vx-status').textContent='Offline demo mode · local drafts remain available in this browser.';cloudEnabled=false;renderSaved();}
 }
 $('vx-form').addEventListener('submit',async event=>{
   event.preventDefault();
@@ -76,11 +118,28 @@ $('vx-form').addEventListener('submit',async event=>{
 document.querySelectorAll('.vx-mode').forEach(button=>button.addEventListener('click',()=>setMode(button.dataset.mode)));
 document.querySelectorAll('[data-starter]').forEach(button=>button.addEventListener('click',()=>{$('vx-prompt').value=button.dataset.starter;$('vx-prompt').focus();}));
 $('vx-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(lastOutput);$('vx-output-meta').textContent='Draft copied.';}catch{$('vx-output-meta').textContent='Copy is unavailable in this browser.';}});
-$('vx-save').addEventListener('click',()=>{
+$('vx-save').addEventListener('click',async()=>{
   if(!lastOutput)return;
-  const items=savedItems(),title=lastPrompt.split(/[.!?\n]/)[0].slice(0,64)||modeConfig[mode].title;
-  items.unshift({title,mode,prompt:lastPrompt,output:lastOutput,updatedAt:Date.now()});
-  localStorage.setItem('vexusn.studio.projects.v1',JSON.stringify(items.slice(0,30)));renderSaved();$('vx-output-meta').textContent='Saved in this browser on this device.';
+  const title=lastPrompt.split(/[.!?\n]/)[0].slice(0,64)||modeConfig[mode].title;
+  const item={id:crypto.randomUUID(),title,mode,prompt:lastPrompt,output:lastOutput,updatedAt:Date.now()};
+  const button=$('vx-save');button.disabled=true;
+  try{
+    if(cloudEnabled){
+      const response=await fetch('/api/studio/projects',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(item)});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.error||'Cloud save failed.');
+      savedCache=[result.project,...savedCache.filter(x=>x.id!==result.project.id)].slice(0,30);
+      $('vx-output-meta').textContent='Saved securely to your workspace · available on your other devices.';
+    }else{
+      persistLocal([item,...savedItems()].slice(0,30));
+      $('vx-output-meta').textContent='Saved in this browser on this device.';
+    }
+    renderSaved();
+  }catch(error){
+    persistLocal([item,...savedItems()].slice(0,30));
+    if(cloudEnabled)savedCache=[{...item,localOnly:true},...savedCache].slice(0,30);
+    renderSaved();$('vx-output-meta').textContent='Saved locally; cloud sync needs attention: '+(error.message||'try again later');
+  }finally{button.disabled=false;}
 });
 $('vx-export').addEventListener('click',()=>{
   if(!lastOutput)return;
