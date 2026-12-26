@@ -23,6 +23,14 @@ The GitHub Pages/local demo in the repository root is separate. The Vercel proje
 - Assistant conversation history is stored per signed-in user in the workspace database, protected by row-level security, and verified with a follow-up read after each save. A device-local copy is retained as a recovery aid. Guest/demo conversations remain browser-local.
 - Cloud storage is not a substitute for backups. Before production/customer use, configure and test database backups and point-in-time recovery within the approved cost policy. No system can promise zero data loss without verified backup and restore procedures.
 
+## Security and recovery status
+
+- Vercel Firewall is enabled. A custom deny rule blocks common secret-file, repository-metadata, and CMS scanner paths on Preview deployments only; it does not alter Production.
+- The project-wide generic, RCE, SQL injection, and XSS managed rules are still configured in log mode. Do not treat those detections as blocks. Changing them project-wide requires a separate Production-impact review.
+- Application request limits use Vercel's platform-provided client IP header when deployed on Vercel. The in-memory limiter is per function instance and is only a secondary safeguard, not distributed DDoS protection.
+- No file-upload API exists in this build, so no antivirus scanner is active. If uploads are introduced, quarantine and scan files before making them available; do not treat MIME checks as antivirus.
+- Supabase Free projects do not include automatic daily database backups. Use a regular off-site logical export and test restoration; automatic daily backups require a paid plan. No automatic backup or restore rehearsal is currently configured.
+
 ## Tiered AI plans
 
 Read [AI_PLANS.md](./AI_PLANS.md) for the plan matrix, entitlement rules, model-routing environment variables, and cost safeguards. Apply migration `202612260004_workspace_ai_subscriptions.sql` to staging before enabling AI plan lookups. The `/api/ai/plan` endpoint is authenticated. No plan checkout, paid entitlements, or AI provider calls are enabled by this change.
