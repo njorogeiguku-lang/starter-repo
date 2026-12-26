@@ -265,7 +265,7 @@ async function sendAssistantMessage(value) {
     note.textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'Local demo response. No AI API call was made.';
   }catch(error){
     const reply=createLocalAssistantReply(content);
-    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);saveAssistantHistory();renderAssistant();
+    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);await saveAssistantHistory();renderAssistant();
     note.textContent='AI service unavailable; returned a local template response instead.';
   }finally{assistantBusy=false;button.disabled=false;input.disabled=false;input.focus();}
 }
