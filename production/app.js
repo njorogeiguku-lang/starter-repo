@@ -181,14 +181,56 @@ function renderAssistant() {
   }
   host.scrollTop = host.scrollHeight;
 }
-function saveAssistantHistory() {
-  if (authRequired) {
+async function saveAssistantHistory() {
+  const messages=assistantMessages.slice(-80);
+  try { localStorage.setItem(assistantHistoryKey, JSON.stringify(messages)); } catch {}
+  if(cloudEnabled){
     const note=document.getElementById('assistant-config-note');
-    if(note)note.textContent='Assistant history is browser-local and is not synced to your workspace yet. Copy important content before switching VEXUSN addresses or devices.';
+    try{
+      const response=await fetch('/api/assistant/conversation',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages})});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||!result.saved)throw new Error(result.error||'Workspace save failed.');
+      const verify=await fetch('/api/assistant/conversation',{credentials:'same-origin'});
+      const check=await verify.json().catch(()=>({}));
+      if(!verify.ok||!Array.isArray(check.conversation?.messages)||JSON.stringify(check.conversation.messages)!==JSON.stringify(messages))throw new Error('The workspace save could not be verified.');
+      if(note)note.textContent='Conversation saved and verified in your private workspace.';
+      return true;
+    }catch(error){
+      if(note)note.textContent='NOT SAVED TO WORKSPACE: your on-screen conversation and this device backup are retained. Retry before switching devices.';
+      notify(error.message||'Conversation was not saved to your workspace.');
+      return false;
+    }
+  }
+  if(authRequired){
+    const note=document.getElementById('assistant-config-note');
+    if(note)note.textContent='Sign in to save this conversation to your private workspace. This device backup is not cloud-synced.';
     return false;
   }
-  try { localStorage.setItem(assistantHistoryKey, JSON.stringify(assistantMessages.slice(-80))); return true; }
+  try { localStorage.setItem(assistantHistoryKey, JSON.stringify(messages)); return true; }
   catch { notify('Conversation could not be saved in this browser.'); return false; }
+}
+async function loadCloudAssistantHistory(){
+  const localMessages=assistantMessages.slice();
+  const note=document.getElementById('assistant-config-note');
+  try{
+    const response=await fetch('/api/assistant/conversation',{credentials:'same-origin'});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.error||'Could not load workspace conversation.');
+    const cloudMessages=Array.isArray(result.conversation?.messages)?result.conversation.messages:[];
+    if(cloudMessages.length){
+      const localExtendsCloud=localMessages.length>cloudMessages.length&&cloudMessages.every((item,index)=>JSON.stringify(item)===JSON.stringify(localMessages[index]));
+      assistantMessages=localExtendsCloud?localMessages:cloudMessages;
+      if(localExtendsCloud)await saveAssistantHistory();
+    }else if(localMessages.length){
+      assistantMessages=localMessages;
+      await saveAssistantHistory();
+    }else assistantMessages=[];
+    if(note)note.textContent='Conversation history is synced to your private workspace.';
+  }catch(error){
+    assistantMessages=localMessages;
+    if(note)note.textContent='Workspace history could not be verified. Your device backup is retained; avoid switching devices until sync is restored.';
+  }
+  renderAssistant();
 }
 function createLocalAssistantReply(prompt) {
   const text=String(prompt||'').trim();
@@ -206,7 +248,7 @@ function createLocalAssistantReply(prompt) {
 }
 async function sendAssistantMessage(value) {
   const content=String(value||'').trim();if(!content||assistantBusy)return;
-  assistantMessages.push({role:'user',content});assistantMessages=assistantMessages.slice(-80);saveAssistantHistory();renderAssistant();
+  assistantMessages.push({role:'user',content});assistantMessages=assistantMessages.slice(-80);await saveAssistantHistory();renderAssistant();
   const input=document.getElementById('assistant-input'),button=document.getElementById('assistant-send'),note=document.getElementById('assistant-config-note');
   assistantBusy=true;button.disabled=true;input.value='';input.disabled=true;note.textContent=aiAvailable?'VEXUSN is thinking…':'Preparing a local demo response…';
   try{
@@ -219,7 +261,7 @@ async function sendAssistantMessage(value) {
     }else{
       reply=createLocalAssistantReply(content);
     }
-    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);saveAssistantHistory();renderAssistant();
+    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);await saveAssistantHistory();renderAssistant();
     note.textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'Local demo response. No AI API call was made.';
   }catch(error){
     const reply=createLocalAssistantReply(content);
@@ -388,7 +430,7 @@ function roadmap() { showModal(`<div class="eyebrow">THE ROADMAP</div><h2>Built 
 
 document.getElementById('assistant-form').addEventListener('submit',event=>{event.preventDefault();const input=document.getElementById('assistant-input');sendAssistantMessage(input.value);});
 document.getElementById('assistant-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('assistant-form').requestSubmit();}});
-document.getElementById('clear-chat').onclick=()=>{if(!assistantMessages.length)return;if(!confirm('Clear this browser’s assistant conversation?'))return;assistantMessages=[];saveAssistantHistory();renderAssistant();document.getElementById('assistant-config-note').textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'AI chat is disabled in this no-cost preview. No AI API calls are made; template client packs remain available.';};
+document.getElementById('clear-chat').onclick=async()=>{if(!assistantMessages.length)return;if(!confirm('Clear this assistant conversation from your saved workspace and this device?'))return;if(cloudEnabled){try{const removed=await fetch('/api/assistant/conversation',{method:'DELETE',credentials:'same-origin'});if(!removed.ok)throw new Error('The saved conversation could not be cleared.');const check=await fetch('/api/assistant/conversation',{credentials:'same-origin'}).then(r=>r.json());if(check.conversation)throw new Error('The clear action could not be verified.');}catch(error){notify(error.message||'Conversation was not cleared.');return;}}assistantMessages=[];try{localStorage.setItem(assistantHistoryKey,'[]');}catch{}renderAssistant();document.getElementById('assistant-config-note').textContent=cloudEnabled?'Saved workspace conversation cleared.':'This device conversation cleared.';};
 document.querySelectorAll('.nav-item').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.view));
 document.getElementById('store-settings-form').addEventListener('submit',saveStoreSettings);
 document.getElementById('agent-product-form').addEventListener('submit',createProductWithAgent);
@@ -436,7 +478,7 @@ async function initializeApp(){
     const billingResponse=await fetch('/api/billing/status',{credentials:'same-origin'});
     const billing=await billingResponse.json().catch(()=>({}));
     if(billing.required&&!billing.entitled){location.replace('/billing');return;}
-    signedInUser=session.user;assistantHistoryKey=`vexusn-assistant-history-${session.user.id}`;assistantMessages=loadAssistantHistory(assistantHistoryKey);
+    signedInUser=session.user;assistantHistoryKey=`vexusn-assistant-history-${session.user.id}`;assistantMessages=loadAssistantHistory(assistantHistoryKey);await loadCloudAssistantHistory();
     const workspaceName=session.user.workspaceName||`${session.user.email?.split('@')[0]||'My'} workspace`;
     document.getElementById('workspace-name').textContent=workspaceName;
     document.getElementById('account-label').textContent=session.user.email||'Private workspace';
