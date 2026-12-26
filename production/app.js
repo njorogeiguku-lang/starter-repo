@@ -157,6 +157,28 @@ function openEditor(id) {
 }
 async function saveEditor() { const doc=state.docs.find(d=>d.id===editingId); if(!doc)return; doc.title=document.getElementById('editor-title').value.trim()||'Untitled document'; doc.content=cleanDocument(document.getElementById('editor-area').innerHTML); doc.updated=Date.now(); const saved=await saveState(); renderDocuments(); if(!saved){notify('NOT SAVED: keep this editor open, restore sign-in/cloud sync, then retry or download a copy.');return;} closeModal(); notify(cloudEnabled?'Document saved to your private workspace.':'Document saved in this browser only.'); }
 function exportDoc() { const doc=state.docs.find(d=>d.id===editingId), title=document.getElementById('editor-title').value||doc.title; const body=cleanDocument(document.getElementById('editor-area').innerHTML); const html=`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{max-width:760px;margin:60px auto;font:16px/1.8 Georgia,serif;color:#252536;padding:0 24px}h1,h2{font-family:Arial,sans-serif}</style></head><body>${body}</body></html>`; const link=document.createElement('a'); link.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); link.download=`${title.replace(/[^a-z0-9]+/gi,'-').toLowerCase()||'document'}.html`; link.click(); URL.revokeObjectURL(link.href); notify('Your draft downloaded as an HTML file.'); }
+async function copyAssistantText(value) {
+  try {
+    if (window.isSecureContext && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {}
+  const field = document.createElement('textarea');
+  field.value = String(value || '');
+  field.setAttribute('readonly', '');
+  field.style.position = 'fixed';
+  field.style.left = '-9999px';
+  field.style.opacity = '0';
+  document.body.append(field);
+  field.focus();
+  field.select();
+  field.setSelectionRange(0, field.value.length);
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch {}
+  field.remove();
+  return copied;
+}
 function renderAssistant() {
   const host = document.getElementById('assistant-messages'); if (!host) return;
   host.replaceChildren();
@@ -174,7 +196,7 @@ function renderAssistant() {
     row.append(label, text);
     if (message.role === 'assistant') {
       const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'assistant-copy'; copy.textContent = 'Copy';
-      copy.onclick = async () => { try { await navigator.clipboard.writeText(message.content); notify('Response copied.'); } catch { notify('Copy unavailable in this browser.'); } };
+      copy.onclick = async () => { const copied = await copyAssistantText(message.content); notify(copied ? 'Response copied.' : 'Copy unavailable in this browser. Select the response text to copy it.'); };
       row.append(copy);
     }
     host.append(row);
@@ -261,12 +283,12 @@ async function sendAssistantMessage(value) {
     }else{
       reply=createLocalAssistantReply(content);
     }
-    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);await saveAssistantHistory();renderAssistant();
-    note.textContent=aiAvailable?'Responses may be inaccurate. Review important information.':'Local demo response. No AI API call was made.';
+    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);const saved=await saveAssistantHistory();renderAssistant();
+    note.textContent=!saved?'NOT SAVED: this response is visible, but workspace history could not be verified. Keep this page open and retry.':cloudEnabled?'Conversation saved and verified in your private workspace.':aiAvailable?'Responses may be inaccurate. Review important information.':'Local demo response. No AI API call was made.';
   }catch(error){
     const reply=createLocalAssistantReply(content);
-    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);await saveAssistantHistory();renderAssistant();
-    note.textContent='AI service unavailable; returned a local template response instead.';
+    assistantMessages.push({role:'assistant',content:reply});assistantMessages=assistantMessages.slice(-80);const saved=await saveAssistantHistory();renderAssistant();
+    note.textContent=saved?'AI service unavailable; returned a local template response instead.': 'AI service unavailable. Response is visible, but conversation history was NOT saved to your workspace.';
   }finally{assistantBusy=false;button.disabled=false;input.disabled=false;input.focus();}
 }
 function addOrderItemRow(products=[]) {
