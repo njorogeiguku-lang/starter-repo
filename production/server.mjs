@@ -891,7 +891,7 @@ export async function handleRequest(req, res) {
       }
       return json(res, 200, { project: saved.data[0] });
     }
-    const studioProjectRoute = path.match(/^\\/api\\/studio\\/projects\\/([0-9a-f-]{36})$/i);
+    const studioProjectRoute = path.match(/^\/api\/studio\/projects\/([0-9a-f-]{36})$/i);
     if (studioProjectRoute && req.method === 'DELETE') {
       if (!currentSession) return json(res, 401, { error: 'Sign in to delete saved Studio drafts.' });
       const workspaceId = await workspaceFor(currentSession);
