@@ -48,6 +48,10 @@ create policy workspace_conversations_participant_update on public.workspace_con
   ) with check (
     (select public.is_workspace_member(workspace_id))
     and (select auth.uid()) = any(participant_user_ids)
+    and (select count(*) from public.workspace_members wm
+         where wm.workspace_id = workspace_conversations.workspace_id
+           and wm.user_id = any(workspace_conversations.participant_user_ids))
+        = cardinality(participant_user_ids)
   );
 create policy workspace_messages_participant_read on public.workspace_messages
   for select to authenticated using (
@@ -55,7 +59,7 @@ create policy workspace_messages_participant_read on public.workspace_messages
     or exists (
       select 1 from public.workspace_conversations c
       where c.id = conversation_id
-        and c.workspace_id = workspace_id
+        and c.workspace_id = public.workspace_messages.workspace_id
         and (select public.is_workspace_member(c.workspace_id))
         and (select auth.uid()) = any(c.participant_user_ids)
     )
@@ -66,7 +70,7 @@ create policy workspace_messages_participant_send on public.workspace_messages
     and exists (
       select 1 from public.workspace_conversations c
       where c.id = conversation_id
-        and c.workspace_id = workspace_id
+        and c.workspace_id = public.workspace_messages.workspace_id
         and (select public.is_workspace_member(c.workspace_id))
         and (select auth.uid()) = any(c.participant_user_ids)
     )
@@ -77,7 +81,7 @@ comment on table public.workspace_messages is
   'Messages visible only to authenticated participants in a workspace conversation.';
 
 -- Narrow directory lookups to the caller's own workspace; no global user search.
-create or replace function public.list_vexusn_workspace_members()
+create or replace function public.list_vexusn_workspace_members(p_workspace_id uuid)
 returns table(user_id uuid, email text)
 language sql
 security definer
@@ -87,12 +91,11 @@ as $$
   select wm.user_id, au.email::text
   from public.workspace_members wm
   join auth.users au on au.id = wm.user_id
-  where wm.workspace_id = (
-    select own.workspace_id from public.workspace_members own
-    where own.user_id = (select auth.uid()) order by own.created_at asc limit 1
-  )
+  where wm.workspace_id = p_workspace_id
+    and exists (select 1 from public.workspace_members own
+                where own.workspace_id = p_workspace_id and own.user_id = (select auth.uid()))
   order by lower(au.email)
   limit 100;
 $$;
-revoke all on function public.list_vexusn_workspace_members() from public, anon;
-grant execute on function public.list_vexusn_workspace_members() to authenticated;
+revoke all on function public.list_vexusn_workspace_members(uuid) from public, anon;
+grant execute on function public.list_vexusn_workspace_members(uuid) to authenticated;
