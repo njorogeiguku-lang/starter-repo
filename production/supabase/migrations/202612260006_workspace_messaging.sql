@@ -36,6 +36,10 @@ create policy workspace_conversations_participant_create on public.workspace_con
     created_by = (select auth.uid())
     and (select public.is_workspace_member(workspace_id))
     and (select auth.uid()) = any(participant_user_ids)
+    and (select count(*) from public.workspace_members wm
+         where wm.workspace_id = workspace_conversations.workspace_id
+           and wm.user_id = any(workspace_conversations.participant_user_ids))
+        = cardinality(participant_user_ids)
   );
 create policy workspace_conversations_participant_update on public.workspace_conversations
   for update to authenticated using (
@@ -71,3 +75,24 @@ comment on table public.workspace_conversations is
   'Private direct conversations between signed-in members of a VEXUSN workspace.';
 comment on table public.workspace_messages is
   'Messages visible only to authenticated participants in a workspace conversation.';
+
+-- Narrow directory lookups to the caller's own workspace; no global user search.
+create or replace function public.list_vexusn_workspace_members()
+returns table(user_id uuid, email text)
+language sql
+security definer
+set search_path = public, auth
+stable
+as $$
+  select wm.user_id, au.email::text
+  from public.workspace_members wm
+  join auth.users au on au.id = wm.user_id
+  where wm.workspace_id = (
+    select own.workspace_id from public.workspace_members own
+    where own.user_id = (select auth.uid()) order by own.created_at asc limit 1
+  )
+  order by lower(au.email)
+  limit 100;
+$$;
+revoke all on function public.list_vexusn_workspace_members() from public, anon;
+grant execute on function public.list_vexusn_workspace_members() to authenticated;
