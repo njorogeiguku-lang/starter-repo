@@ -7,7 +7,7 @@ const templates = [
 const key = 'flowforge-ai-state-v1', cloudUiKey = 'flowforge-ai-cloud-ui-v1';
 const steps = ['Intake captured', 'Proposal reviewed', 'Project brief shared', 'Kickoff ready'];
 let legacyState = loadState(), state = { ...legacyState, docs: [], workflows: [] }, editingId = null, toastTimer;
-let aiAvailable = false, cloudEnabled = false, saveQueue = Promise.resolve(true), signedInUser = null;
+let aiAvailable = false, cloudEnabled = false, authRequired = false, saveQueue = Promise.resolve(true), signedInUser = null;
 let assistantHistoryKey = 'vexusn-assistant-history-local';
 let assistantMessages = [];
 function loadAssistantHistory(key) { try { const items = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(items) ? items.filter(item => ['user', 'assistant'].includes(item.role) && typeof item.content === 'string').slice(-80) : []; } catch { return []; } }
@@ -34,6 +34,12 @@ function saveState() {
       return true;
     }).catch(error => { const indicator = document.querySelector('.save-indicator'); if (indicator) indicator.textContent = 'Cloud save needs attention'; notify(error.message || 'Cloud save failed.'); return false; });
     return saveQueue;
+  }
+  if (authRequired) {
+    const indicator = document.querySelector('.save-indicator');
+    if (indicator) indicator.textContent = 'Sign in to save to workspace';
+    notify('Not saved: sign in to store documents and workflows in your workspace.');
+    return Promise.resolve(false);
   }
   try { localStorage.setItem(key, JSON.stringify(state)); return Promise.resolve(true); }
   catch { toast('Browser storage is unavailable. Download your documents to keep a copy.'); return Promise.resolve(false); }
@@ -137,8 +143,9 @@ async function createClientWork(values, requested) {
   const workflow = { id: crypto.randomUUID(), client: values.client, project: values.project, service: values.service, step: 1, total: steps.length, created: Date.now(), updated: Date.now() };
   const aiByType={proposal:aiDocs?.proposal,brief:aiDocs?.brief,kickoff:aiDocs?.kickoff};
   const docs = selected.map(type => ({ id: crypto.randomUUID(), template:type, title:`${values.project} — ${templates.find(t=>t.id===type).name}`, client:values.client, project:values.project, service:values.service, content:cleanDocument(aiByType[type]||contentFor(type,values)), created:Date.now(), updated:Date.now(), workflowId:workflow.id, generatedBy:aiDocs?'openai':'template' }));
-  state.docs.unshift(...docs); state.workflows.unshift(workflow); await saveState(); renderDocuments(); renderWorkflows(); closeModal();
-  notify(aiDocs?'AI client pack and onboarding workflow created.':requested === 'pack' ? 'Template client pack and onboarding workflow created.' : 'Template draft and onboarding workflow created.');
+  state.docs.unshift(...docs); state.workflows.unshift(workflow); const saved=await saveState(); renderDocuments(); renderWorkflows(); closeModal();
+  if(!saved){notify('Created in this session, but NOT saved. Sign in or restore cloud sync, then retry; download a copy before leaving.');openEditor(docs[0].id);return;}
+  notify(aiDocs?'AI client pack and onboarding workflow created.':requested === 'pack' ? 'Template client pack and onboarding workflow created.':'Template draft and onboarding workflow created.');
   openEditor(docs[0].id);
 }
 
@@ -148,7 +155,7 @@ function openEditor(id) {
   document.querySelectorAll('[data-cmd]').forEach(button=>button.onclick=()=>{document.execCommand(button.dataset.cmd,false,button.dataset.val||null);document.getElementById('editor-area').focus();});
   document.getElementById('save-doc').onclick=saveEditor; document.getElementById('export-doc').onclick=exportDoc;
 }
-async function saveEditor() { const doc=state.docs.find(d=>d.id===editingId); if(!doc)return; doc.title=document.getElementById('editor-title').value.trim()||'Untitled document'; doc.content=cleanDocument(document.getElementById('editor-area').innerHTML); doc.updated=Date.now(); const saved=await saveState(); renderDocuments(); closeModal(); notify(saved&&cloudEnabled?'Document saved to your private workspace.':saved?'Document saved on this device.':'Document could not be synced. Please retry.'); }
+async function saveEditor() { const doc=state.docs.find(d=>d.id===editingId); if(!doc)return; doc.title=document.getElementById('editor-title').value.trim()||'Untitled document'; doc.content=cleanDocument(document.getElementById('editor-area').innerHTML); doc.updated=Date.now(); const saved=await saveState(); renderDocuments(); if(!saved){notify('NOT SAVED: keep this editor open, restore sign-in/cloud sync, then retry or download a copy.');return;} closeModal(); notify(cloudEnabled?'Document saved to your private workspace.':'Document saved in this browser only.'); }
 function exportDoc() { const doc=state.docs.find(d=>d.id===editingId), title=document.getElementById('editor-title').value||doc.title; const body=cleanDocument(document.getElementById('editor-area').innerHTML); const html=`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{max-width:760px;margin:60px auto;font:16px/1.8 Georgia,serif;color:#252536;padding:0 24px}h1,h2{font-family:Arial,sans-serif}</style></head><body>${body}</body></html>`; const link=document.createElement('a'); link.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); link.download=`${title.replace(/[^a-z0-9]+/gi,'-').toLowerCase()||'document'}.html`; link.click(); URL.revokeObjectURL(link.href); notify('Your draft downloaded as an HTML file.'); }
 function renderAssistant() {
   const host = document.getElementById('assistant-messages'); if (!host) return;
@@ -174,7 +181,15 @@ function renderAssistant() {
   }
   host.scrollTop = host.scrollHeight;
 }
-function saveAssistantHistory() { try { localStorage.setItem(assistantHistoryKey, JSON.stringify(assistantMessages.slice(-80))); } catch { notify('Conversation could not be saved in this browser.'); } }
+function saveAssistantHistory() {
+  if (authRequired) {
+    const note=document.getElementById('assistant-config-note');
+    if(note)note.textContent='Assistant history is browser-local and is not synced to your workspace yet. Copy important content before switching VEXUSN addresses or devices.';
+    return false;
+  }
+  try { localStorage.setItem(assistantHistoryKey, JSON.stringify(assistantMessages.slice(-80))); return true; }
+  catch { notify('Conversation could not be saved in this browser.'); return false; }
+}
 function createLocalAssistantReply(prompt) {
   const text=String(prompt||'').trim();
   let outline;
@@ -411,7 +426,8 @@ async function initializeApp(){
   const shell=document.querySelector('.app-shell');
   const response=await fetch('/api/session',{credentials:'same-origin'});
   if(!response.ok)throw new Error('Could not check your sign-in. Refresh the page to try again.');
-  const session=await response.json(),authRequired=Boolean(session.authRequired);
+  const session=await response.json();
+  authRequired=Boolean(session.authRequired);
   cloudEnabled=authRequired&&Boolean(session.authenticated);
   document.getElementById('share-app').classList.toggle('hidden',!cloudEnabled);
   document.getElementById('billing-link').classList.toggle('hidden',!cloudEnabled);

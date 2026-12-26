@@ -14,6 +14,15 @@ The GitHub Pages/local demo in the repository root is separate. The Vercel proje
 - AI API calls are disabled by default. The server requires `VEXUSN_AI_ENABLED=true` as an explicit opt-in before it will use `OPENAI_API_KEY`; keep the flag unset or `false` until usage costs are approved. The local template-based client-pack and campaign workflows remain available.
 - Free-tier limits and service availability are not guaranteed. Reaching a free quota should stop or degrade the feature safely, not trigger paid usage.
 
+## Workspace persistence and draft safety
+
+- Signed-in documents, workflows, storefront records, orders, and Studio drafts use workspace-scoped cloud APIs. Preview deployments intended to show the same workspace data must use the same staging Supabase project and compatible authentication configuration.
+- A successful cloud write is the only state labelled as saved to the workspace. Studio no longer silently converts a failed cloud save into a local-only save for signed-in users. It keeps the generated draft visible and reports that it was not saved so it can be copied/exported or retried.
+- Local Studio drafts are migrated to cloud storage only after a follow-up read verifies every migrated draft ID. The local copy is retained if verification fails.
+- Unauthenticated demo mode is not durable storage. Browser-local drafts cannot follow a user to another Vercel preview hostname or device. Sign in before treating a draft as workspace material.
+- Assistant conversation history is currently browser-local and is not synced to the workspace. Copy important content into a saved document until cloud conversation history is implemented.
+- Cloud storage is not a substitute for backups. Before production/customer use, configure and test database backups and point-in-time recovery within the approved cost policy. No system can promise zero data loss without verified backup and restore procedures.
+
 ## Tiered AI plans
 
 Read [AI_PLANS.md](./AI_PLANS.md) for the plan matrix, entitlement rules, model-routing environment variables, and cost safeguards. Apply migration `202612260004_workspace_ai_subscriptions.sql` to staging before enabling AI plan lookups. The `/api/ai/plan` endpoint is authenticated. No plan checkout, paid entitlements, or AI provider calls are enabled by this change.
