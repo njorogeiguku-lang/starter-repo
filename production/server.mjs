@@ -44,7 +44,7 @@ const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css', 'studio.html', 'studio.js', 'studio.css']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css', 'studio.html', 'studio.js', 'studio.css', 'messages.html', 'messages.js', 'messages.css']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
@@ -344,6 +344,8 @@ export async function handleRequest(req, res) {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !pesapalIpnPath && !checkOrigin(req)) return json(res, 403, { error: 'Request origin could not be verified.' });
     if (req.method === 'GET' && /^\/s\/[a-z0-9][a-z0-9-]{2,47}$/i.test(path)) return sendFile(res, 'store.html');
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
+    if (req.method === 'GET' && path === '/messages') return sendFile(res, 'messages.html');
+    if (req.method === 'GET' && ['/messages.js', '/messages.css'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && path === '/studio') return sendFile(res, 'studio.html');
     if (req.method === 'GET' && path === '/campaigns') return sendFile(res, 'campaigns.html');
     if (req.method === 'GET' && path === '/affiliates') return sendFile(res, 'affiliates.html');
@@ -442,6 +444,57 @@ export async function handleRequest(req, res) {
     }
 
     const currentSession = AUTH_CONFIGURED ? await authenticated(req, res) : null;
+    // Workspace messaging: authenticated direct messages between existing workspace members.
+    if (path.startsWith('/api/messages')) {
+      if (!currentSession) return json(res, 401, { error: 'Sign in to use workspace messages.' });
+      if (!limited(chatAttempts, req, 90, 60_000)) return json(res, 429, { error: 'You are sending requests too quickly. Try again shortly.' });
+      try {
+        if (req.method === 'GET' && path === '/api/messages/members') {
+          const result = await supabaseRest('rpc/list_vexusn_workspace_members', currentSession, { method: 'POST', body: {} });
+          if (!result.ok || !Array.isArray(result.data)) return json(res, 503, { error: 'Could not load workspace members.' });
+          return json(res, 200, { members: result.data });
+        }
+        if (req.method === 'GET' && path === '/api/messages/conversations') {
+          const result = await supabaseRest('workspace_conversations?select=id,subject,participant_user_ids,last_message_at,created_at&order=last_message_at.desc&limit=100', currentSession);
+          if (!result.ok || !Array.isArray(result.data)) return json(res, 503, { error: 'Could not load conversations.' });
+          return json(res, 200, { conversations: result.data });
+        }
+        if (req.method === 'POST' && path === '/api/messages/conversations') {
+          const body = await readJson(req);
+          const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+          const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 120) : '';
+          if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json(res, 400, { error: 'Enter a valid teammate email address.' });
+          const members = await supabaseRest('rpc/list_vexusn_workspace_members', currentSession, { method: 'POST', body: {} });
+          if (!members.ok || !Array.isArray(members.data)) return json(res, 503, { error: 'Could not verify workspace membership.' });
+          const recipient = members.data.find(member => String(member.email || '').toLowerCase() === email && member.user_id !== currentSession.user.id);
+          if (!recipient) return json(res, 404, { error: 'That email is not another member of this workspace yet.' });
+          const workspaceId = await workspaceFor(currentSession);
+          const created = await supabaseRest('workspace_conversations', currentSession, { method: 'POST', body: [{ workspace_id: workspaceId, created_by: currentSession.user.id, participant_user_ids: [currentSession.user.id, recipient.user_id], subject }], prefer: 'return=representation' });
+          if (!created.ok || !created.data?.[0]) return json(res, 503, { error: 'Could not create the conversation.' });
+          return json(res, 201, { conversation: created.data[0] });
+        }
+        const match = path.match(/^\\/api\\/messages\\/conversations\\/([0-9a-f-]{36})\\/messages$/i);
+        if (match && !validId(match[1])) return json(res, 400, { error: 'Invalid conversation.' });
+        if (match && req.method === 'GET') {
+          const result = await supabaseRest(`workspace_messages?select=id,conversation_id,sender_user_id,body,created_at&conversation_id=eq.${encodeURIComponent(match[1])}&order=created_at.asc&limit=500`, currentSession);
+          if (!result.ok || !Array.isArray(result.data)) return json(res, 503, { error: 'Could not load messages.' });
+          return json(res, 200, { messages: result.data });
+        }
+        if (match && req.method === 'POST') {
+          const body = await readJson(req), message = typeof body.body === 'string' ? body.body.trim() : '';
+          if (!message || message.length > 4000) return json(res, 400, { error: 'Messages must contain between 1 and 4,000 characters.' });
+          const workspaceId = await workspaceFor(currentSession);
+          const created = await supabaseRest('workspace_messages', currentSession, { method: 'POST', body: [{ conversation_id: match[1], workspace_id: workspaceId, sender_user_id: currentSession.user.id, body: message }], prefer: 'return=representation' });
+          if (!created.ok || !created.data?.[0]) return json(res, created.status === 403 ? 403 : 503, { error: 'Message could not be sent. Check conversation access and try again.' });
+          await supabaseRest(`workspace_conversations?id=eq.${encodeURIComponent(match[1])}`, currentSession, { method: 'PATCH', body: { last_message_at: created.data[0].created_at } });
+          return json(res, 201, { message: created.data[0] });
+        }
+        return json(res, 404, { error: 'Messaging endpoint not found.' });
+      } catch (error) {
+        return json(res, error.status || 503, { error: error.status ? error.message : 'Messaging is temporarily unavailable.' });
+      }
+    }
+
     if (req.method === 'GET' && path === '/api/ai/plan') {
       if (!currentSession) return json(res, 401, { error: 'Sign in to view your AI plan.' });
       try {
