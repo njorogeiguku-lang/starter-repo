@@ -7,7 +7,7 @@ const templates = [
 const key = 'flowforge-ai-state-v1', cloudUiKey = 'flowforge-ai-cloud-ui-v1';
 const steps = ['Intake captured', 'Proposal reviewed', 'Project brief shared', 'Kickoff ready'];
 let legacyState = loadState(), state = { ...legacyState, docs: [], workflows: [] }, editingId = null, toastTimer;
-let aiAvailable = false, cloudEnabled = false, saveQueue = Promise.resolve(true), signedInUser = null;
+let aiAvailable = false, cloudEnabled = false, authRequired = false, saveQueue = Promise.resolve(true), signedInUser = null;
 let assistantHistoryKey = 'vexusn-assistant-history-local';
 let assistantMessages = [];
 function loadAssistantHistory(key) { try { const items = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(items) ? items.filter(item => ['user', 'assistant'].includes(item.role) && typeof item.content === 'string').slice(-80) : []; } catch { return []; } }
@@ -34,6 +34,12 @@ function saveState() {
       return true;
     }).catch(error => { const indicator = document.querySelector('.save-indicator'); if (indicator) indicator.textContent = 'Cloud save needs attention'; notify(error.message || 'Cloud save failed.'); return false; });
     return saveQueue;
+  }
+  if (authRequired) {
+    const indicator = document.querySelector('.save-indicator');
+    if (indicator) indicator.textContent = 'Sign in to save to workspace';
+    notify('Not saved: sign in to store documents and workflows in your workspace.');
+    return Promise.resolve(false);
   }
   try { localStorage.setItem(key, JSON.stringify(state)); return Promise.resolve(true); }
   catch { toast('Browser storage is unavailable. Download your documents to keep a copy.'); return Promise.resolve(false); }
@@ -174,7 +180,15 @@ function renderAssistant() {
   }
   host.scrollTop = host.scrollHeight;
 }
-function saveAssistantHistory() { try { localStorage.setItem(assistantHistoryKey, JSON.stringify(assistantMessages.slice(-80))); } catch { notify('Conversation could not be saved in this browser.'); } }
+function saveAssistantHistory() {
+  if (authRequired) {
+    const note=document.getElementById('assistant-config-note');
+    if(note)note.textContent='Assistant history is browser-local and is not synced to your workspace yet. Copy important content before switching VEXUSN addresses or devices.';
+    return false;
+  }
+  try { localStorage.setItem(assistantHistoryKey, JSON.stringify(assistantMessages.slice(-80))); return true; }
+  catch { notify('Conversation could not be saved in this browser.'); return false; }
+}
 function createLocalAssistantReply(prompt) {
   const text=String(prompt||'').trim();
   let outline;
@@ -411,7 +425,8 @@ async function initializeApp(){
   const shell=document.querySelector('.app-shell');
   const response=await fetch('/api/session',{credentials:'same-origin'});
   if(!response.ok)throw new Error('Could not check your sign-in. Refresh the page to try again.');
-  const session=await response.json(),authRequired=Boolean(session.authRequired);
+  const session=await response.json();
+  authRequired=Boolean(session.authRequired);
   cloudEnabled=authRequired&&Boolean(session.authenticated);
   document.getElementById('share-app').classList.toggle('hidden',!cloudEnabled);
   document.getElementById('billing-link').classList.toggle('hidden',!cloudEnabled);
