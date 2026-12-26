@@ -26,7 +26,11 @@ alter table public.workspace_conversations enable row level security;
 alter table public.workspace_messages enable row level security;
 grant select, insert, update on public.workspace_conversations to authenticated;
 grant select, insert on public.workspace_messages to authenticated;
-create or replace function public.vexusn_participants_belong_to_workspace(
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+create or replace function private.vexusn_participants_belong_to_workspace(
   p_workspace_id uuid,
   p_user_ids uuid[]
 )
@@ -51,7 +55,7 @@ begin
   return member_count = cardinality(p_user_ids);
 end;
 $$;
-revoke all on function public.vexusn_participants_belong_to_workspace(uuid, uuid[]) from public, anon;
+revoke all on function private.vexusn_participants_belong_to_workspace(uuid, uuid[]) from public, anon;
 
 create policy workspace_conversations_participant_read on public.workspace_conversations
   for select to authenticated using (
@@ -63,7 +67,7 @@ create policy workspace_conversations_participant_create on public.workspace_con
     created_by = (select auth.uid())
     and (select public.is_workspace_member(workspace_id))
     and (select auth.uid()) = any(participant_user_ids)
-    and (select public.vexusn_participants_belong_to_workspace(
+    and (select private.vexusn_participants_belong_to_workspace(
           workspace_conversations.workspace_id, workspace_conversations.participant_user_ids
         ))
   );
@@ -74,7 +78,7 @@ create policy workspace_conversations_participant_update on public.workspace_con
   ) with check (
     (select public.is_workspace_member(workspace_id))
     and (select auth.uid()) = any(participant_user_ids)
-    and (select public.vexusn_participants_belong_to_workspace(
+    and (select private.vexusn_participants_belong_to_workspace(
           workspace_conversations.workspace_id, workspace_conversations.participant_user_ids
         ))
   );
@@ -124,4 +128,4 @@ $$;
 revoke all on function public.list_vexusn_workspace_members(uuid) from public, anon;
 grant execute on function public.list_vexusn_workspace_members(uuid) to authenticated;
 
-grant execute on function public.vexusn_participants_belong_to_workspace(uuid, uuid[]) to authenticated;
+grant execute on function private.vexusn_participants_belong_to_workspace(uuid, uuid[]) to authenticated;
