@@ -120,7 +120,7 @@ document.querySelectorAll('[data-starter]').forEach(button=>button.addEventListe
 $('vx-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(lastOutput);$('vx-output-meta').textContent='Draft copied.';}catch{$('vx-output-meta').textContent='Copy is unavailable in this browser.';}});
 $('vx-save').addEventListener('click',async()=>{
   if(!lastOutput)return;
-  const title=lastPrompt.split(/[.!?\\n]/)[0].slice(0,64)||modeConfig[mode].title;
+  const title=lastPrompt.split(/[.!?\n]/)[0].slice(0,64)||modeConfig[mode].title;
   const item={id:crypto.randomUUID(),title,mode,prompt:lastPrompt,output:lastOutput,updatedAt:Date.now()};
   const button=$('vx-save');button.disabled=true;
   try{
