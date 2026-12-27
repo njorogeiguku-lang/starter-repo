@@ -623,7 +623,7 @@ export async function handleRequest(req, res) {
           const body=await readJson(req),name=typeof body.displayName==='string'?body.displayName.trim().replace(/[<>]/g,'').slice(0,80):'';
           if(!name) return json(res,400,{error:'Enter your name to join.'});
           if(meeting.scheduled_at&&Date.parse(meeting.scheduled_at)>Date.now()+15*60000) return json(res,409,{error:'This meeting has not opened yet. You can join 15 minutes before its scheduled time.'});
-          const active=await supabaseAdminRest(`vexusn_meeting_participants?select=id&meeting_id=eq.${meeting.id}&left_at=is.null&limit=5`);
+          const active=await supabaseAdminRest(`vexusn_meeting_participants?select=id&meeting_id=eq.${meeting.id}&left_at=is.null&last_seen_at=gt.${encodeURIComponent(new Date(Date.now()-45000).toISOString())}&limit=5`);
           if(!active.ok||!Array.isArray(active.data)) return json(res,503,{error:'Could not check room capacity.'});
           if(active.data.length>=4) return json(res,409,{error:'This prototype room is limited to 4 participants.'});
           const participantKey=randomBytes(32).toString('base64url'),keyHash=createHash('sha256').update(participantKey).digest('hex');
@@ -641,7 +641,7 @@ export async function handleRequest(req, res) {
         if(!participant) return json(res,401,{error:'Your meeting session is no longer valid. Rejoin the meeting.'});
         await supabaseAdminRest(`vexusn_meeting_participants?id=eq.${participant.id}`,{method:'PATCH',body:{last_seen_at:new Date().toISOString()}});
         if(action==='participants'&&req.method==='GET'){
-          const rows=await supabaseAdminRest(`vexusn_meeting_participants?select=id,display_name,role,joined_at&meeting_id=eq.${meeting.id}&left_at=is.null&order=joined_at.asc&limit=4`);
+          const rows=await supabaseAdminRest(`vexusn_meeting_participants?select=id,display_name,role,joined_at&meeting_id=eq.${meeting.id}&left_at=is.null&last_seen_at=gt.${encodeURIComponent(new Date(Date.now()-45000).toISOString())}&order=joined_at.asc&limit=4`);
           return rows.ok&&Array.isArray(rows.data)?json(res,200,{participants:rows.data}):json(res,503,{error:'Could not load participants.'});
         }
         if(action==='signals'&&req.method==='GET'){
