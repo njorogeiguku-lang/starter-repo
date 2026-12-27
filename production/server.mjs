@@ -44,7 +44,7 @@ const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css', 'studio.html', 'studio.js', 'studio.css', 'messages.html', 'messages.js', 'messages.css', 'customer-chat.html', 'customer-chat.js', 'guest-chat.html', 'guest-chat.js']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css', 'studio.html', 'studio.js', 'studio.css', 'messages.html', 'messages.js', 'messages.css', 'customer-chat.html', 'customer-chat.js', 'guest-chat.html', 'guest-chat.js', 'calls.js']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
@@ -352,6 +352,7 @@ export async function handleRequest(req, res) {
     if (req.method === 'GET' && path === '/customer-chat.js') return sendFile(res, 'customer-chat.js');
     if (req.method === 'GET' && /^\\/chat\\/[A-Za-z0-9_-]{40,60}$/.test(path)) return sendFile(res, 'guest-chat.html');
     if (req.method === 'GET' && path === '/guest-chat.js') return sendFile(res, 'guest-chat.js');
+    if (req.method === 'GET' && path === '/calls.js') return sendFile(res, 'calls.js');
     if (req.method === 'GET' && ['/messages.js', '/messages.css'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && path === '/studio') return sendFile(res, 'studio.html');
     if (req.method === 'GET' && path === '/campaigns') return sendFile(res, 'campaigns.html');
