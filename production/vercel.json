@@ -55,6 +55,26 @@
     {
       "source": "/s/:slug",
       "destination": "/api/handler?__vexusn_path=/s/:slug"
+    },
+    {
+      "source": "/meetings",
+      "destination": "/api/handler?__vexusn_path=/meetings"
+    },
+    {
+      "source": "/meetings.css",
+      "destination": "/api/handler?__vexusn_path=/meetings.css"
+    },
+    {
+      "source": "/meetings.js",
+      "destination": "/api/handler?__vexusn_path=/meetings.js"
+    },
+    {
+      "source": "/meeting-room.js",
+      "destination": "/api/handler?__vexusn_path=/meeting-room.js"
+    },
+    {
+      "source": "/meeting/:token",
+      "destination": "/api/handler?__vexusn_path=/meeting/:token"
     }
   ],
   "functions": {
