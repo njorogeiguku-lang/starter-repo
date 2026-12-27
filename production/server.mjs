@@ -44,7 +44,7 @@ const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
 const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-vexusn_session' : 'vexusn_session';
 const SESSION_KEY = SESSION_SECRET ? createHash('sha256').update(SESSION_SECRET).digest() : null;
 const MAX_BODY = 1_000_000;
-const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css', 'studio.html', 'studio.js', 'studio.css', 'messages.html', 'messages.js', 'messages.css']);
+const ALLOWED_FILES = new Set(['index.html', 'app.js', 'styles.css', 'store.html', 'store.js', 'store.css', 'login.html', 'login.css', 'login.js', 'billing.html', 'billing.css', 'campaigns.html', 'campaigns.js', 'campaigns.css', 'affiliates.html', 'affiliates.js', 'affiliates.css', 'studio.html', 'studio.js', 'studio.css', 'messages.html', 'messages.js', 'messages.css', 'customer-chat.html', 'customer-chat.js', 'guest-chat.html', 'guest-chat.js']);
 const authAttempts = new Map();
 const generationAttempts = new Map();
 const chatAttempts = new Map();
@@ -348,6 +348,10 @@ export async function handleRequest(req, res) {
     if (req.method === 'GET' && /^\/s\/[a-z0-9][a-z0-9-]{2,47}$/i.test(path)) return sendFile(res, 'store.html');
     if (req.method === 'GET' && path === '/billing') return sendFile(res, 'billing.html');
     if (req.method === 'GET' && path === '/messages') return sendFile(res, 'messages.html');
+    if (req.method === 'GET' && path === '/customer-chat') return sendFile(res, 'customer-chat.html');
+    if (req.method === 'GET' && path === '/customer-chat.js') return sendFile(res, 'customer-chat.js');
+    if (req.method === 'GET' && /^\\/chat\\/[A-Za-z0-9_-]{40,60}$/.test(path)) return sendFile(res, 'guest-chat.html');
+    if (req.method === 'GET' && path === '/guest-chat.js') return sendFile(res, 'guest-chat.js');
     if (req.method === 'GET' && ['/messages.js', '/messages.css'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && path === '/studio') return sendFile(res, 'studio.html');
     if (req.method === 'GET' && path === '/campaigns') return sendFile(res, 'campaigns.html');
@@ -446,7 +450,82 @@ export async function handleRequest(req, res) {
       return json(res, 200, { configured: false, required: false, entitled: true, subscription: null, message: 'Platform billing is paused while the Pesapal integration is completed. No payment is requested.' });
     }
 
+
+    // Public guest-chat endpoints. Tokens are never stored or returned in plaintext by the database.
+    const guestMatch = path.match(/^\/api\/public\/customer-chat\/([A-Za-z0-9_-]{40,60})$/);
+    if (guestMatch) {
+      if (!limited(publicStoreAttempts, req, 35, 60_000)) return json(res, 429, { error: 'Too many requests. Please wait and try again.' });
+      if (!SUPABASE_ADMIN_KEY) return json(res, 503, { error: 'Customer chat is not configured yet.' });
+      try {
+        const tokenHash = createHash('sha256').update(guestMatch[1]).digest('hex');
+        const found = await supabaseAdminRest(`customer_chat_links?select=id,customer_name,status,expires_at,created_at,workspace_id&token_hash=eq.${tokenHash}&limit=1`);
+        const link = found.ok && found.data?.[0];
+        if (!link || link.status !== 'open' || Date.parse(link.expires_at) <= Date.now()) return json(res, 404, { error: 'This customer chat link is unavailable or has expired.' });
+        if (req.method === 'GET') {
+          const msgs = await supabaseAdminRest(`customer_chat_messages?select=id,sender_type,sender_name,body,created_at&link_id=eq.${link.id}&order=created_at.asc&limit=200`);
+          if (!msgs.ok || !Array.isArray(msgs.data)) return json(res, 503, { error: 'Could not load this conversation.' });
+          return json(res, 200, { conversation: { customerName: link.customer_name }, messages: msgs.data });
+        }
+        if (req.method === 'POST') {
+          if (!limited(publicCheckoutAttempts, req, 12, 60_000)) return json(res, 429, { error: 'Message limit reached. Please wait a minute.' });
+          const body = await readJson(req);
+          const name = typeof body.name === 'string' ? body.name.trim().replace(/[<>]/g, '').slice(0,80) : '';
+          const message = typeof body.body === 'string' ? body.body.trim() : '';
+          if (!name || !message || message.length > 2000) return json(res, 400, { error: 'Enter your name and a message of up to 2,000 characters.' });
+          if (!link.customer_name) await supabaseAdminRest(`customer_chat_links?id=eq.${link.id}`, { method:'PATCH', body:{ customer_name:name } });
+          const saved = await supabaseAdminRest('customer_chat_messages', { method:'POST', prefer:'return=representation', body:[{link_id:link.id,sender_type:'customer',sender_name:name,body:message}] });
+          if (!saved.ok || !saved.data?.[0]) return json(res, 503, { error: 'Your message could not be sent. Please try again.' });
+          return json(res, 201, { message: saved.data[0] });
+        }
+        return json(res, 405, { error: 'Method not allowed.' });
+      } catch (error) { return json(res, error.status || 503, { error: error.status ? error.message : 'Customer chat is temporarily unavailable.' }); }
+    }
+
     const currentSession = AUTH_CONFIGURED ? await authenticated(req, res) : null;
+
+    if (path.startsWith('/api/customer-chat')) {
+      if (!currentSession) return json(res, 401, { error: 'Sign in to manage customer chats.' });
+      if (!limited(chatAttempts, req, 60, 60_000)) return json(res, 429, { error: 'Too many requests. Try again shortly.' });
+      if (!SUPABASE_ADMIN_KEY) return json(res, 503, { error: 'Customer chat is not configured yet.' });
+      try {
+        const workspaceId = await workspaceFor(currentSession);
+        if (req.method === 'POST' && path === '/api/customer-chat/links') {
+          const token = randomBytes(32).toString('base64url');
+          const tokenHash = createHash('sha256').update(token).digest('hex');
+          const created = await supabaseAdminRest('customer_chat_links', { method:'POST', prefer:'return=representation', body:[{workspace_id:workspaceId,created_by:currentSession.user.id,token_hash:tokenHash}] });
+          if (!created.ok || !created.data?.[0]) return json(res, 503, { error: 'Could not create a customer chat link.' });
+          return json(res, 201, { link: siteUrl(req, '/chat/'+token), id: created.data[0].id, expiresAt: created.data[0].expires_at });
+        }
+        if (req.method === 'GET' && path === '/api/customer-chat/links') {
+          const rows = await supabaseAdminRest(`customer_chat_links?select=id,customer_name,status,expires_at,created_at&workspace_id=eq.${workspaceId}&order=created_at.desc&limit=100`);
+          if (!rows.ok || !Array.isArray(rows.data)) return json(res, 503, { error: 'Could not load customer chats.' });
+          return json(res, 200, { chats: rows.data });
+        }
+        const idMatch = path.match(/^\/api\/customer-chat\/links\/([0-9a-f-]{36})(?:\/messages|\/close)?$/i);
+        if (idMatch) {
+          const owned = await supabaseAdminRest(`customer_chat_links?select=id,status,workspace_id& id=eq.${idMatch[1]}&workspace_id=eq.${workspaceId}&limit=1`.replace('& id=','&id='));
+          const link = owned.ok && owned.data?.[0];
+          if (!link) return json(res, 404, { error: 'Customer chat not found.' });
+          if (req.method === 'GET' && path.endsWith('/messages')) {
+            const msgs = await supabaseAdminRest(`customer_chat_messages?select=id,sender_type,sender_name,body,created_at&link_id=eq.${link.id}&order=created_at.asc&limit=200`);
+            return msgs.ok && Array.isArray(msgs.data) ? json(res,200,{messages:msgs.data}) : json(res,503,{error:'Could not load messages.'});
+          }
+          if (req.method === 'POST' && path.endsWith('/messages')) {
+            if (link.status !== 'open') return json(res,409,{error:'This conversation is closed.'});
+            const body = await readJson(req), message = typeof body.body === 'string' ? body.body.trim() : '';
+            if (!message || message.length > 2000) return json(res,400,{error:'Messages must contain 1–2,000 characters.'});
+            const saved = await supabaseAdminRest('customer_chat_messages',{method:'POST',prefer:'return=representation',body:[{link_id:link.id,sender_type:'business',sender_name:currentSession.user.email || 'Business',body:message}]});
+            return saved.ok && saved.data?.[0] ? json(res,201,{message:saved.data[0]}) : json(res,503,{error:'Message could not be sent.'});
+          }
+          if (req.method === 'POST' && path.endsWith('/close')) {
+            const updated = await supabaseAdminRest(`customer_chat_links?id=eq.${link.id}&workspace_id=eq.${workspaceId}`,{method:'PATCH',prefer:'return=representation',body:{status:'closed',closed_at:new Date().toISOString()}});
+            return updated.ok ? json(res,200,{closed:true}) : json(res,503,{error:'Could not close this conversation.'});
+          }
+        }
+        return json(res,404,{error:'Customer chat endpoint not found.'});
+      } catch(error) { return json(res,error.status || 503,{error:error.status ? error.message : 'Customer chat is temporarily unavailable.'}); }
+    }
+
     // Workspace messaging: authenticated direct messages between existing workspace members.
     if (path.startsWith('/api/messages')) {
       if (!currentSession) return json(res, 401, { error: 'Sign in to use workspace messages.' });
