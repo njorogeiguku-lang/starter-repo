@@ -315,7 +315,7 @@ test('Meetings dashboard and private room shell are served by the Vercel handler
   assert.match(dashboard.body, /VEXUSN MEETINGS/);
   assert.match(dashboard.body, /create-form/);
   const room = responseRecorder();
-  await handler(request('/api/handler?__vexusn_path=%2Fmeeting%2FAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"), room);
+  await handler(request('/api/handler?__vexusn_path=%2Fmeeting%2FAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'), room);
   assert.equal(room.status, 200);
   assert.match(room.body, /Join the meeting/);
   assert.match(room.body, /meeting-room.js/);
