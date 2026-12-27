@@ -466,6 +466,10 @@ export async function handleRequest(req, res) {
           const callId = typeof (req.method === 'GET' ? new URL(req.url, 'https://vexusn.invalid').searchParams.get('callId') : '') === 'string'
             ? new URL(req.url, 'https://vexusn.invalid').searchParams.get('callId') : '';
           if (req.method === 'GET') {
+            if (!callId) {
+              const incoming=await supabaseAdminRest(`customer_chat_call_signals?select=id,call_id,event_type,payload,created_at&link_id=eq.${link.id}&sender_type=eq.business&event_type=eq.offer&created_at=gt.${new Date(Date.now()-120000).toISOString()}&order=id.desc&limit=5`);
+              return incoming.ok && Array.isArray(incoming.data) ? json(res,200,{incoming:incoming.data}) : json(res,503,{error:'Call status is unavailable.'});
+            }
             if (!validId(callId)) return json(res,400,{error:'Invalid call session.'});
             const after = Math.max(0, Number(new URL(req.url,'https://vexusn.invalid').searchParams.get('after')) || 0);
             const events = await supabaseAdminRest(`customer_chat_call_signals?select=id,sender_type,event_type,payload,created_at&link_id=eq.${link.id}&call_id=eq.${callId}&sender_type=eq.business&id=gt.${after}&order=id.asc&limit=40`);
@@ -529,6 +533,10 @@ export async function handleRequest(req, res) {
           if (!link) return json(res, 404, { error: 'Customer chat not found.' });
           if (req.method === 'GET' && path.endsWith('/calls')) {
             const url=new URL(req.url,'https://vexusn.invalid'), callId=url.searchParams.get('callId');
+            if (!callId) {
+              const incoming=await supabaseAdminRest(`customer_chat_call_signals?select=id,call_id,event_type,payload,created_at&link_id=eq.${link.id}&sender_type=eq.customer&event_type=eq.offer&created_at=gt.${new Date(Date.now()-120000).toISOString()}&order=id.desc&limit=5`);
+              return incoming.ok && Array.isArray(incoming.data) ? json(res,200,{incoming:incoming.data}) : json(res,503,{error:'Call status is unavailable.'});
+            }
             if (!validId(callId)) return json(res,400,{error:'Invalid call session.'});
             const after=Math.max(0,Number(url.searchParams.get('after'))||0);
             const events=await supabaseAdminRest(`customer_chat_call_signals?select=id,sender_type,event_type,payload,created_at&link_id=eq.${link.id}&call_id=eq.${callId}&sender_type=eq.customer&id=gt.${after}&order=id.asc&limit=40`);
