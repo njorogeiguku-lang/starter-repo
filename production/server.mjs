@@ -453,7 +453,7 @@ export async function handleRequest(req, res) {
 
 
     // Public guest-chat endpoints. Tokens are never stored or returned in plaintext by the database.
-    const guestMatch = path.match(/^\/api\/public\/customer-chat\/([A-Za-z0-9_-]{40,60})$/);
+    const guestMatch = path.match(/^\/api\/public\/customer-chat\/([A-Za-z0-9_-]{40,60})(?:\/calls)?$/);
     if (guestMatch) {
       if (!limited(publicStoreAttempts, req, 35, 60_000)) return json(res, 429, { error: 'Too many requests. Please wait and try again.' });
       if (!SUPABASE_ADMIN_KEY) return json(res, 503, { error: 'Customer chat is not configured yet.' });
@@ -526,7 +526,7 @@ export async function handleRequest(req, res) {
           if (!rows.ok || !Array.isArray(rows.data)) return json(res, 503, { error: 'Could not load customer chats.' });
           return json(res, 200, { chats: rows.data });
         }
-        const idMatch = path.match(/^\/api\/customer-chat\/links\/([0-9a-f-]{36})(?:\/messages|\/close)?$/i);
+        const idMatch = path.match(/^\/api\/customer-chat\/links\/([0-9a-f-]{36})(?:\/messages|\/close|\/calls)?$/i);
         if (idMatch) {
           const owned = await supabaseAdminRest(`customer_chat_links?select=id,status,workspace_id& id=eq.${idMatch[1]}&workspace_id=eq.${workspaceId}&limit=1`.replace('& id=','&id='));
           const link = owned.ok && owned.data?.[0];
