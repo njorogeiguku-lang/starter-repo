@@ -70,7 +70,7 @@ function responseHeaders(res, type = 'application/json; charset=utf-8') {
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=(), usb=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Origin-Agent-Cluster', '?1');
@@ -461,6 +461,26 @@ export async function handleRequest(req, res) {
         const found = await supabaseAdminRest(`customer_chat_links?select=id,customer_name,status,expires_at,created_at,workspace_id&token_hash=eq.${tokenHash}&limit=1`);
         const link = found.ok && found.data?.[0];
         if (!link || link.status !== 'open' || Date.parse(link.expires_at) <= Date.now()) return json(res, 404, { error: 'This customer chat link is unavailable or has expired.' });
+        if (path.endsWith('/calls')) {
+          const callId = typeof (req.method === 'GET' ? new URL(req.url, 'https://vexusn.invalid').searchParams.get('callId') : '') === 'string'
+            ? new URL(req.url, 'https://vexusn.invalid').searchParams.get('callId') : '';
+          if (req.method === 'GET') {
+            if (!validId(callId)) return json(res,400,{error:'Invalid call session.'});
+            const after = Math.max(0, Number(new URL(req.url,'https://vexusn.invalid').searchParams.get('after')) || 0);
+            const events = await supabaseAdminRest(`customer_chat_call_signals?select=id,sender_type,event_type,payload,created_at&link_id=eq.${link.id}&call_id=eq.${callId}&sender_type=eq.business&id=gt.${after}&order=id.asc&limit=40`);
+            return events.ok && Array.isArray(events.data) ? json(res,200,{events:events.data}) : json(res,503,{error:'Call signalling is unavailable.'});
+          }
+          if (req.method === 'POST') {
+            if (!limited(publicCheckoutAttempts,req,20,60_000)) return json(res,429,{error:'Call setup is temporarily rate-limited.'});
+            const body=await readJson(req), cid=body.callId, type=body.type, payload=body.payload || {};
+            if (!validId(cid) || !['offer','answer','ice','hangup','reject'].includes(type) || JSON.stringify(payload).length>20000) return json(res,400,{error:'Invalid call signal.'});
+            if ((type==='offer'||type==='answer') && (typeof payload.sdp!=='string' || payload.sdp.length>16000)) return json(res,400,{error:'Invalid call description.'});
+            if (type==='ice' && (typeof payload.candidate!=='string' || payload.candidate.length>4000)) return json(res,400,{error:'Invalid network candidate.'});
+            const saved=await supabaseAdminRest('customer_chat_call_signals',{method:'POST',prefer:'return=representation',body:[{link_id:link.id,call_id:cid,sender_type:'customer',event_type:type,payload}]});
+            return saved.ok && saved.data?.[0] ? json(res,201,{id:saved.data[0].id}) : json(res,503,{error:'Could not signal the call.'});
+          }
+          return json(res,405,{error:'Method not allowed.'});
+        }
         if (req.method === 'GET') {
           const msgs = await supabaseAdminRest(`customer_chat_messages?select=id,sender_type,sender_name,body,created_at&link_id=eq.${link.id}&order=created_at.asc&limit=200`);
           if (!msgs.ok || !Array.isArray(msgs.data)) return json(res, 503, { error: 'Could not load this conversation.' });
@@ -506,6 +526,23 @@ export async function handleRequest(req, res) {
           const owned = await supabaseAdminRest(`customer_chat_links?select=id,status,workspace_id& id=eq.${idMatch[1]}&workspace_id=eq.${workspaceId}&limit=1`.replace('& id=','&id='));
           const link = owned.ok && owned.data?.[0];
           if (!link) return json(res, 404, { error: 'Customer chat not found.' });
+          if (req.method === 'GET' && path.endsWith('/calls')) {
+            const url=new URL(req.url,'https://vexusn.invalid'), callId=url.searchParams.get('callId');
+            if (!validId(callId)) return json(res,400,{error:'Invalid call session.'});
+            const after=Math.max(0,Number(url.searchParams.get('after'))||0);
+            const events=await supabaseAdminRest(`customer_chat_call_signals?select=id,sender_type,event_type,payload,created_at&link_id=eq.${link.id}&call_id=eq.${callId}&sender_type=eq.customer&id=gt.${after}&order=id.asc&limit=40`);
+            return events.ok && Array.isArray(events.data) ? json(res,200,{events:events.data}) : json(res,503,{error:'Call signalling is unavailable.'});
+          }
+          if (req.method === 'POST' && path.endsWith('/calls')) {
+            if (link.status !== 'open') return json(res,409,{error:'This conversation is closed.'});
+            if (!limited(chatAttempts,req,20,60_000)) return json(res,429,{error:'Call setup is temporarily rate-limited.'});
+            const body=await readJson(req), cid=body.callId, type=body.type, payload=body.payload || {};
+            if (!validId(cid) || !['offer','answer','ice','hangup','reject'].includes(type) || JSON.stringify(payload).length>20000) return json(res,400,{error:'Invalid call signal.'});
+            if ((type==='offer'||type==='answer') && (typeof payload.sdp!=='string' || payload.sdp.length>16000)) return json(res,400,{error:'Invalid call description.'});
+            if (type==='ice' && (typeof payload.candidate!=='string' || payload.candidate.length>4000)) return json(res,400,{error:'Invalid network candidate.'});
+            const saved=await supabaseAdminRest('customer_chat_call_signals',{method:'POST',prefer:'return=representation',body:[{link_id:link.id,call_id:cid,sender_type:'business',event_type:type,payload}]});
+            return saved.ok && saved.data?.[0] ? json(res,201,{id:saved.data[0].id}) : json(res,503,{error:'Could not signal the call.'});
+          }
           if (req.method === 'GET' && path.endsWith('/messages')) {
             const msgs = await supabaseAdminRest(`customer_chat_messages?select=id,sender_type,sender_name,body,created_at&link_id=eq.${link.id}&order=created_at.asc&limit=200`);
             return msgs.ok && Array.isArray(msgs.data) ? json(res,200,{messages:msgs.data}) : json(res,503,{error:'Could not load messages.'});
