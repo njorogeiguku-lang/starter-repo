@@ -25,6 +25,10 @@
       "destination": "/api/handler?__vexusn_path=/studio"
     },
     {
+      "source": "/messages",
+      "destination": "/api/handler?__vexusn_path=/messages"
+    },
+    {
       "source": "/login",
       "destination": "/api/handler?__vexusn_path=/login"
     },
