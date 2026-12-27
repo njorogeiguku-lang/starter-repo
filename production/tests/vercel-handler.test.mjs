@@ -306,3 +306,17 @@ test('guest customer chat resolves only a SHA-256 token hash and returns isolate
     assert.equal(JSON.parse(res.body).messages[0].body, 'Hello');
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('Meetings dashboard and private room shell are served by the Vercel handler', async () => {
+  const dashboard = responseRecorder();
+  await handler(request('/api/handler?__vexusn_path=%2Fmeetings'), dashboard);
+  assert.equal(dashboard.status, 200);
+  assert.match(dashboard.body, /VEXUSN MEETINGS/);
+  assert.match(dashboard.body, /create-form/);
+  const room = responseRecorder();
+  await handler(request('/api/handler?__vexusn_path=%2Fmeeting%2FAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"), room);
+  assert.equal(room.status, 200);
+  assert.match(room.body, /Join the meeting/);
+  assert.match(room.body, /meeting-room.js/);
+});
