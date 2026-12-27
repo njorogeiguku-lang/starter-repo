@@ -350,7 +350,7 @@ export async function handleRequest(req, res) {
     if (req.method === 'GET' && path === '/messages') return sendFile(res, 'messages.html');
     if (req.method === 'GET' && path === '/customer-chat') return sendFile(res, 'customer-chat.html');
     if (req.method === 'GET' && path === '/meetings') return sendFile(res, 'meetings.html');
-    if (req.method === 'GET' && /^\\/meeting\\/[A-Za-z0-9_-]{40,60}$/.test(path)) return sendFile(res, 'meeting-room.html');
+    if (req.method === 'GET' && /^\/meeting\/[A-Za-z0-9_-]{40,60}$/.test(path)) return sendFile(res, 'meeting-room.html');
     if (req.method === 'GET' && ['/meetings.css','/meetings.js','/meeting-room.js'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && path === '/customer-chat.js') return sendFile(res, 'customer-chat.js');
     if (req.method === 'GET' && /^\\/chat\\/[A-Za-z0-9_-]{40,60}$/.test(path)) return sendFile(res, 'guest-chat.html');
@@ -600,7 +600,7 @@ export async function handleRequest(req, res) {
           if(!host.ok||!host.data?.[0]) { await supabaseAdminRest(`vexusn_meetings?id=eq.${meeting.id}`,{method:'PATCH',body:{status:'ended',ended_at:new Date().toISOString()}}); return json(res,503,{error:'Could not initialize the host session.'}); }
           return json(res,201,{id:meeting.id,title:meeting.title,token,link:siteUrl(req,'/meeting/'+token),host:{participantId:host.data[0].id,participantKey},scheduledAt:meeting.scheduled_at,expiresAt:meeting.expires_at});
         }
-        const endMatch=path.match(/^\\/api\\/meetings\\/([0-9a-f-]{36})\\/end$/i);
+        const endMatch=path.match(/^\/api\/meetings\/([0-9a-f-]{36})\/end$/i);
         if(req.method==='POST'&&endMatch){
           const ended=await supabaseAdminRest(`vexusn_meetings?id=eq.${endMatch[1]}&workspace_id=eq.${workspaceId}&host_user_id=eq.${currentSession.user.id}&status=neq.ended`,{method:'PATCH',prefer:'return=representation',body:{status:'ended',ended_at:new Date().toISOString()}});
           return ended.ok&&ended.data?.length?json(res,200,{ended:true}):json(res,404,{error:'Meeting not found or already ended.'});
@@ -609,7 +609,7 @@ export async function handleRequest(req, res) {
       } catch(error) { return json(res,error.status||503,{error:error.status?error.message:'Meetings are temporarily unavailable.'}); }
     }
 
-    const publicMeetingMatch=path.match(/^\\/api\\/public\\/meetings\\/([A-Za-z0-9_-]{40,60})\\/(join|participants|signals|messages|leave)$/);
+    const publicMeetingMatch=path.match(/^\/api\/public\/meetings\/([A-Za-z0-9_-]{40,60})\/(join|participants|signals|messages|leave)$/);
     if(publicMeetingMatch){
       if(!limited(publicStoreAttempts,req,45,60000)) return json(res,429,{error:'Meeting activity is temporarily rate-limited.'});
       if(!SUPABASE_ADMIN_KEY) return json(res,503,{error:'Meetings are not configured yet.'});
