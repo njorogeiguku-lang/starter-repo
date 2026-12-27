@@ -280,29 +280,31 @@ test('guest customer chat resolves only a SHA-256 token hash and returns isolate
   const { createHash } = await import('node:crypto');
   const originalFetch = globalThis.fetch;
   const token = 'abcdefghijklmnopqrstuvwxyz1234567890ABCDEFG';
-  let requested = '';
+  const requested = [];
   globalThis.fetch = async url => {
-    requested = String(url);
-    if (requested.includes('/customer_chat_links?')) return new Response(JSON.stringify([{
+    const target = String(url);
+    requested.push(target);
+    if (target.includes('/customer_chat_links?')) return new Response(JSON.stringify([{
       id: '55555555-5555-4555-8555-555555555555',
       customer_name: 'Guest',
       status: 'open',
       expires_at: new Date(Date.now() + 60_000).toISOString(),
       workspace_id: '11111111-1111-4111-8111-111111111111'
     }]), { status: 200, headers: { 'content-type': 'application/json' } });
-    if (requested.includes('/customer_chat_messages?')) return new Response(JSON.stringify([{
+    if (target.includes('/customer_chat_messages?')) return new Response(JSON.stringify([{
       id: '66666666-6666-4666-8666-666666666666',
       sender_type: 'customer', sender_name: 'Guest', body: 'Hello', created_at: new Date().toISOString()
     }]), { status: 200, headers: { 'content-type': 'application/json' } });
-    throw new Error('Unexpected request: ' + requested);
+    throw new Error('Unexpected request: ' + target);
   };
   try {
     const req = request('/api/public/customer-chat/' + token);
     const res = responseRecorder();
     await handler(req, res);
     assert.equal(res.status, 200);
-    assert.match(requested, new RegExp(createHash('sha256').update(token).digest('hex')));
-    assert.doesNotMatch(requested, new RegExp(token));
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    assert.ok(requested.some(url => url.includes(tokenHash)), 'the lookup must use the SHA-256 token hash');
+    assert.ok(requested.every(url => !url.includes(token)), 'the plaintext invitation token must never be sent to Supabase');
     assert.equal(JSON.parse(res.body).messages[0].body, 'Hello');
   } finally { globalThis.fetch = originalFetch; }
 });
