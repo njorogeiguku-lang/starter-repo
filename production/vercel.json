@@ -29,6 +29,22 @@
       "destination": "/api/handler?__vexusn_path=/messages"
     },
     {
+      "source": "/customer-chat",
+      "destination": "/api/handler?__vexusn_path=/customer-chat"
+    },
+    {
+      "source": "/customer-chat.js",
+      "destination": "/api/handler?__vexusn_path=/customer-chat.js"
+    },
+    {
+      "source": "/chat/:token",
+      "destination": "/api/handler?__vexusn_path=/chat/:token"
+    },
+    {
+      "source": "/guest-chat.js",
+      "destination": "/api/handler?__vexusn_path=/guest-chat.js"
+    },
+    {
       "source": "/login",
       "destination": "/api/handler?__vexusn_path=/login"
     },
