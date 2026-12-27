@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090a0d"><title>Messages — VEXUSN</title><link rel="stylesheet" href="/messages.css"></head>
+<body>
+<main class="messenger">
+  <header class="top"><a href="/" aria-label="Back to VEXUSN">← VEXUSN</a><div><strong>Messages</strong><small>Workspace communication</small></div><span id="session-label">Checking account…</span></header>
+  <section class="layout">
+    <aside class="inbox">
+      <div class="inbox-head"><div><h1>Inbox</h1><p>Your private workspace conversations</p></div><button id="new-chat">＋ New chat</button></div>
+      <div id="conversation-list" class="conversation-list"><p class="empty">Loading conversations…</p></div>
+    </aside>
+    <section class="thread">
+      <div id="thread-empty" class="thread-empty"><span>✦</span><h2>Your conversations, together.</h2><p>Choose a conversation or start a new chat with a teammate in your workspace.</p></div>
+      <div id="thread-active" class="thread-active hidden">
+        <header class="thread-head"><div class="avatar" id="thread-avatar">V</div><div><strong id="thread-title">Conversation</strong><small id="thread-subtitle">Private workspace chat</small></div><span class="secure">Private</span></header>
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <form id="send-form" class="composer"><label class="sr-only" for="message-body">Write a message</label><textarea id="message-body" maxlength="4000" rows="1" placeholder="Write a message…" required></textarea><button type="submit">Send ↑</button></form>
+      </div>
+    </section>
+  </section>
+  <p id="notice" class="notice" role="status"></p>
+</main>
+<dialog id="new-dialog"><form id="new-form" method="dialog"><button class="close" value="cancel" aria-label="Close">×</button><h2>Start a conversation</h2><p>Choose a teammate who already has access to this workspace.</p><label for="member-email">Teammate email</label><input id="member-email" type="email" maxlength="254" autocomplete="email" required placeholder="name@example.com"><label for="chat-subject">Subject (optional)</label><input id="chat-subject" maxlength="120" placeholder="What is this about?"><div class="dialog-actions"><button type="button" class="quiet" id="cancel-dialog">Cancel</button><button type="submit">Start chat</button></div></form></dialog>
+<script src="/messages.js" defer></script>
+</body></html>
