@@ -353,7 +353,7 @@ export async function handleRequest(req, res) {
     if (req.method === 'GET' && /^\/meeting\/[A-Za-z0-9_-]{40,60}$/.test(path)) return sendFile(res, 'meeting-room.html');
     if (req.method === 'GET' && ['/meetings.css','/meetings.js','/meeting-room.js'].includes(path)) return sendFile(res, path.slice(1));
     if (req.method === 'GET' && path === '/customer-chat.js') return sendFile(res, 'customer-chat.js');
-    if (req.method === 'GET' && /^\\/chat\\/[A-Za-z0-9_-]{40,60}$/.test(path)) return sendFile(res, 'guest-chat.html');
+    if (req.method === 'GET' && /^\/chat\/[A-Za-z0-9_-]{40,60}$/.test(path)) return sendFile(res, 'guest-chat.html');
     if (req.method === 'GET' && path === '/guest-chat.js') return sendFile(res, 'guest-chat.js');
     if (req.method === 'GET' && path === '/calls.js') return sendFile(res, 'calls.js');
     if (req.method === 'GET' && ['/messages.js', '/messages.css'].includes(path)) return sendFile(res, path.slice(1));
