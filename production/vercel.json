@@ -29,6 +29,22 @@
       "destination": "/api/handler?__vexusn_path=/messages"
     },
     {
+      "source": "/customer-chat",
+      "destination": "/api/handler?__vexusn_path=/customer-chat"
+    },
+    {
+      "source": "/customer-chat.js",
+      "destination": "/api/handler?__vexusn_path=/customer-chat.js"
+    },
+    {
+      "source": "/chat/:token",
+      "destination": "/api/handler?__vexusn_path=/chat/:token"
+    },
+    {
+      "source": "/guest-chat.js",
+      "destination": "/api/handler?__vexusn_path=/guest-chat.js"
+    },
+    {
       "source": "/login",
       "destination": "/api/handler?__vexusn_path=/login"
     },
@@ -39,6 +55,26 @@
     {
       "source": "/s/:slug",
       "destination": "/api/handler?__vexusn_path=/s/:slug"
+    },
+    {
+      "source": "/meetings",
+      "destination": "/api/handler?__vexusn_path=/meetings"
+    },
+    {
+      "source": "/meetings.css",
+      "destination": "/api/handler?__vexusn_path=/meetings.css"
+    },
+    {
+      "source": "/meetings.js",
+      "destination": "/api/handler?__vexusn_path=/meetings.js"
+    },
+    {
+      "source": "/meeting-room.js",
+      "destination": "/api/handler?__vexusn_path=/meeting-room.js"
+    },
+    {
+      "source": "/meeting/:token",
+      "destination": "/api/handler?__vexusn_path=/meeting/:token"
     }
   ],
   "functions": {
